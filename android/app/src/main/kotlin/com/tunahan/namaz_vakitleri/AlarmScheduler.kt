@@ -36,6 +36,7 @@ object AlarmScheduler {
     private var lastRestore = 0L
 
     private const val HEARTBEAT_MS = 15 * 60_000L
+    private const val BACKUP_MS = 60_000L
     private const val DOZE_GAP_MS = 10 * 60_000L
 
     fun schedule(context: Context, snapshot: PrayerStore.Snapshot, now: Long) {
@@ -49,12 +50,8 @@ object AlarmScheduler {
         val heartbeat = intentFor(context, ACTION_HEARTBEAT)
         // Veri yokken de uyanılır: internet gelince vakitler kendiliğinden insin.
         val wanted = snapshot.cityId > 0 && (snapshot.persistentEnabled || !snapshot.hasData)
-        // Doze'da alarmlar arası en az 9 dakika bırakılıyor; vaktin hemen
-        // öncesindeki bir uyanış vakit bildirimini geciktirirdi. O zaman
-        // vaktin kendi uyanışı bu işi de görür.
-        val eventSoon = next != null && next <= now + HEARTBEAT_MS + DOZE_GAP_MS
-        if (wanted && !eventSoon) {
-            setExact(manager, now + HEARTBEAT_MS, heartbeat)
+        if (wanted) {
+            setExact(manager, heartbeatAt(next, now), heartbeat)
         } else {
             manager.cancel(heartbeat)
         }
@@ -71,6 +68,16 @@ object AlarmScheduler {
      */
     internal fun nextWake(event: Long?, midnight: Long): Long? =
         if (event == null || event <= midnight + DOZE_GAP_MS) event else midnight
+
+    /**
+     * Doze'da alarmlar arası en az 9 dakika bırakılıyor; vaktin hemen
+     * öncesindeki bir uyanış vakit bildirimini geciktirirdi. O zaman emniyet
+     * ağı vaktin hemen ardına kurulur: vaktin kendi alarmı gelmezse zincir
+     * kopmasın.
+     */
+    internal fun heartbeatAt(event: Long?, now: Long): Long =
+        if (event != null && event <= now + HEARTBEAT_MS + DOZE_GAP_MS) event + BACKUP_MS
+        else now + HEARTBEAT_MS
 
     /** Servis yine geçemezse döngüye girmesin diye en çok 10 dakikada bir. */
     fun scheduleRestore(context: Context) {

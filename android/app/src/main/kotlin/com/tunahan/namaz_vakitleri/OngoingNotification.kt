@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
@@ -17,6 +18,10 @@ import androidx.core.app.NotificationManagerCompat
  * arka planda hiçbir hesap yürütmeye gerek yoktur. Bildirim yalnızca vakit
  * değiştiğinde yeniden kurulur — bunu [AlarmScheduler] zamanlar.
  *
+ * `Chronometer` sıfırda **durmaz**, eksiye sayar ve durdurulamaz. Alarm
+ * gecikir ya da üretici onu yutarsa ekranda "−05:12" görünürdü; bu yüzden
+ * yenileme tek alarma bırakılmaz: [refreshIfPassed] ve [timeoutFor].
+ *
  * Bildirim, sistemin uygulamayı durdurduğunda silmemesi için
  * [OngoingService] üzerinden ön plan bildirimi olarak basılır; servis
  * başlatılamazsa sıradan bildirime düşülür.
@@ -25,6 +30,24 @@ import androidx.core.app.NotificationManagerCompat
  * özniteliklerinden gelir; tek düzen iki temada da doğru görünür.
  */
 object OngoingNotification {
+
+    /** En son kurulan geri sayımın hedefi; geri sayım yoksa 0. */
+    @Volatile
+    private var target = 0L
+
+    /** Geri sayım bitmiş ama bildirim değişmemişse yeniler. */
+    fun refreshIfPassed(context: Context, now: Long = System.currentTimeMillis()) {
+        if (hasPassed(target, now)) PrayerEngine.tick(context, "geri sayım bitti, alarm gelmedi")
+    }
+
+    internal fun hasPassed(target: Long, now: Long): Boolean = target in 1..now
+
+    /**
+     * Servisin dışında kalan bildirimi sistem bu süre sonunda kaldırır; o da
+     * `deleteIntent` ile yenilenmeyi tetikler. Ön plan bildirimine dokunmaz.
+     */
+    internal fun timeoutFor(target: Long, now: Long): Long =
+        maxOf(target - now, 0L) + TIMEOUT_GRACE_MS
 
     fun refresh(context: Context, snapshot: PrayerStore.Snapshot) {
         val content = OngoingContent.decide(snapshot)
@@ -40,7 +63,7 @@ object OngoingNotification {
         val state = context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE)
         val unchanged = signature == state.getString(KEY_SIGNATURE, "") &&
             kotlin.math.abs(anchor - state.getLong(KEY_ANCHOR, 0L)) < CLOCK_TOLERANCE_MS &&
-            isShowing(context)
+            isShowing(context, (content as? OngoingContent.Countdown)?.upcoming?.next?.atMillis ?: 0L)
         if (unchanged) {
             // Bildirim duruyor ama servisin dışında kalmış olabilir.
             if (!OngoingService.isRunning) OngoingService.tryStart(context)
@@ -77,6 +100,7 @@ object OngoingNotification {
             .build()
 
     fun cancel(context: Context) {
+        target = 0L
         OngoingService.stop(context)
         context.getSystemService(NotificationManager::class.java)?.cancel(Notifications.ID_ONGOING)
         context.getSharedPreferences(PREFS_STATE, Context.MODE_PRIVATE).edit().clear().apply()
@@ -119,7 +143,10 @@ object OngoingNotification {
     ): Notification {
         val next = upcoming.next
         val current = upcoming.current
+        target = next.atMillis
         return baseBuilder(context, snapshot.english)
+            .addExtras(Bundle().apply { putLong(EXTRA_TARGET, next.atMillis) })
+            .setTimeoutAfter(timeoutFor(next.atMillis, System.currentTimeMillis()))
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(
                 buildViews(context, snapshot, schedule, next, current, expanded = false)
@@ -133,6 +160,7 @@ object OngoingNotification {
     /** Elde gelecek vakit kalmadığında gösterilen bildirim. */
     private fun buildStale(context: Context, snapshot: PrayerStore.Snapshot): Notification {
         val english = snapshot.language == "en"
+        target = 0L
         return baseBuilder(context, snapshot.english)
             .setContentTitle(
                 if (english) "Prayer times need refreshing" else "Vakitlerin yenilenmesi gerekiyor"
@@ -148,6 +176,8 @@ object OngoingNotification {
     private const val KEY_SIGNATURE = "signature"
     private const val KEY_ANCHOR = "clock_anchor"
     private const val CLOCK_TOLERANCE_MS = 5_000L
+    private const val EXTRA_TARGET = "countdown_target"
+    private const val TIMEOUT_GRACE_MS = 5_000L
 
     /** Bildirimin görünen içeriğinin özeti. */
     private fun signatureOf(snapshot: PrayerStore.Snapshot, content: OngoingContent): String {
@@ -163,17 +193,21 @@ object OngoingNotification {
         else snapshot.sourceId
 
     /**
-     * Bildirim şu an gerçekten duruyor mu.
+     * Bildirim şu an gerçekten, **bu hedefle** duruyor mu. Kayıtlı imzaya
+     * güvenmek yetmez: basma yarıda kaldıysa ekranda eski sayaç durur.
      *
      * Sistem ya da üretici pil yönetimi uygulamayı öldürdüğünde bildirim
      * siliniyor ama `deleteIntent` tetiklenmiyor; imza aynı kalsa bile
      * bildirim yoksa yeniden basmamız gerekiyor.
      */
-    private fun isShowing(context: Context): Boolean {
+    private fun isShowing(context: Context, target: Long): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
             ?: return false
         return runCatching {
-            manager.activeNotifications.any { it.id == Notifications.ID_ONGOING }
+            manager.activeNotifications.any {
+                it.id == Notifications.ID_ONGOING &&
+                    it.notification.extras.getLong(EXTRA_TARGET, 0L) == target
+            }
         }.getOrDefault(false)
     }
 

@@ -2,8 +2,10 @@ package com.tunahan.namaz_vakitleri
 
 import android.app.Notification
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -21,13 +23,33 @@ import androidx.core.content.ContextCompat
  * emniyet ağı onu geri getiremiyordu. Ön plan servisinin bildirimi sistemce
  * korunur ve süreci öldürülmeye karşı en yüksek önceliğe taşır.
  *
- * Servis hiçbir iş yapmaz: geri sayımı yine sistem (`Chronometer`) işletir,
- * vakit geçişlerini yine [AlarmScheduler] zamanlar. Tek görevi bildirimi
- * ön planda tutmaktır.
+ * Geri sayımı yine sistem (`Chronometer`) işletir, vakit geçişlerini yine
+ * [AlarmScheduler] zamanlar. Servis bildirimi ön planda tutar ve alarm
+ * gelmezse sayacın eksiye düşmesini önler: ekran açılınca ve ekran açıkken her
+ * dakika başında (vakitler de dakika başında girer) süreyi denetler. Ekran
+ * kapalıyken bu yayınlar gelmez, pil harcanmaz.
  */
 class OngoingService : Service() {
 
+    private val watcher = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) =
+            OngoingNotification.refreshIfPassed(applicationContext)
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this, watcher,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = OngoingNotification.build(this)
@@ -83,6 +105,7 @@ class OngoingService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        runCatching { unregisterReceiver(watcher) }
         super.onDestroy()
     }
 

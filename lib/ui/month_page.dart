@@ -211,7 +211,6 @@ class _MonthPageState extends ConsumerState<MonthPage> {
                     color: theme.colorScheme.onSurfaceVariant),
               ),
             ),
-          const Divider(height: 1),
           Expanded(
             child: _days.isEmpty
                 ? Center(
@@ -225,13 +224,16 @@ class _MonthPageState extends ConsumerState<MonthPage> {
                       ),
                     ),
                   )
-                : _MonthTable(
+                : Card(
+                    margin: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    clipBehavior: Clip.antiAlias,
+                    child: _MonthTable(
                     days: _days,
                     visible: settings.effectiveVisiblePrayers,
                     locale: locale,
                     today: home.cityDate(),
                     markComputed: settings.source != CalendarSource.hesap,
-                  ),
+                  )),
           ),
         ],
       ),
@@ -350,7 +352,6 @@ class _MonthTable extends StatelessWidget {
                 color: WidgetStateProperty.resolveWith((_) =>
                     day.date.isSameDay(today)
                         ? theme.colorScheme.primaryContainer
-                            .withValues(alpha: 0.4)
                         : null),
                 cells: [
                   DataCell(Text(

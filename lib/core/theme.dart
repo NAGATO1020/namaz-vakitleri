@@ -36,7 +36,11 @@ class AppTheme {
         elevation: 0,
         color: scheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: scheme.outlineVariant.withValues(alpha: 0.5),
+            width: 0.5,
+          ),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -62,15 +66,14 @@ enum PrayerRowState { past, current, next, upcoming }
 
 extension PrayerRowStyle on PrayerRowState {
   Color foreground(ColorScheme scheme) => switch (this) {
-        PrayerRowState.past => scheme.onSurfaceVariant.withValues(alpha: 0.55),
-        PrayerRowState.current => scheme.onPrimaryContainer,
-        PrayerRowState.next => scheme.onTertiaryContainer,
+        PrayerRowState.past => scheme.onSurfaceVariant.withValues(alpha: 0.75),
+        PrayerRowState.next => scheme.onPrimaryContainer,
+        PrayerRowState.current ||
         PrayerRowState.upcoming => scheme.onSurface,
       };
 
   Color? background(ColorScheme scheme) => switch (this) {
-        PrayerRowState.current => scheme.primaryContainer,
-        PrayerRowState.next => scheme.tertiaryContainer,
+        PrayerRowState.next => scheme.primaryContainer,
         _ => null,
       };
 

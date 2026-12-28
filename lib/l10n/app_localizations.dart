@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @themeSystem.
   ///
   /// In tr, this message translates to:
-  /// **'Sistem'**
+  /// **'Telefonla aynı'**
   String get themeSystem;
 
   /// No description provided for @themeLight.
@@ -197,7 +197,7 @@ abstract class AppLocalizations {
   /// No description provided for @languageSystem.
   ///
   /// In tr, this message translates to:
-  /// **'Sistem dili'**
+  /// **'Telefonla aynı'**
   String get languageSystem;
 
   /// No description provided for @languageTurkish.
@@ -673,6 +673,72 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'18 vakit · 1983 öncesi usûl, internetsiz hesaplanır'**
   String get sourceOwn;
+
+  /// No description provided for @sectionTimes.
+  ///
+  /// In tr, this message translates to:
+  /// **'Vakitler'**
+  String get sectionTimes;
+
+  /// No description provided for @sectionNotification.
+  ///
+  /// In tr, this message translates to:
+  /// **'Bildirim'**
+  String get sectionNotification;
+
+  /// No description provided for @sectionAppearance.
+  ///
+  /// In tr, this message translates to:
+  /// **'Görünüm'**
+  String get sectionAppearance;
+
+  /// No description provided for @sectionApp.
+  ///
+  /// In tr, this message translates to:
+  /// **'Uygulama'**
+  String get sectionApp;
+
+  /// No description provided for @city.
+  ///
+  /// In tr, this message translates to:
+  /// **'Şehir'**
+  String get city;
+
+  /// No description provided for @on.
+  ///
+  /// In tr, this message translates to:
+  /// **'Açık'**
+  String get on;
+
+  /// No description provided for @off.
+  ///
+  /// In tr, this message translates to:
+  /// **'Kapalı'**
+  String get off;
+
+  /// No description provided for @selectedCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} vakit seçili'**
+  String selectedCount(int count);
+
+  /// No description provided for @onWithCount.
+  ///
+  /// In tr, this message translates to:
+  /// **'Açık · {count} vakit'**
+  String onWithCount(int count);
+
+  /// No description provided for @remainingUntil.
+  ///
+  /// In tr, this message translates to:
+  /// **'{name} vaktine kalan'**
+  String remainingUntil(String name);
+
+  /// No description provided for @nowTag.
+  ///
+  /// In tr, this message translates to:
+  /// **'{name} (şu an)'**
+  String nowTag(String name);
 }
 
 class _AppLocalizationsDelegate

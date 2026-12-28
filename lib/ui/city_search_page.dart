@@ -144,7 +144,10 @@ class _CitySearchPageState extends ConsumerState<CitySearchPage> {
       );
     }
 
-    return ListView.separated(
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      clipBehavior: Clip.antiAlias,
+      child: ListView.separated(
       itemCount: _results.length,
       separatorBuilder: (_, _) => const Divider(height: 1, indent: 16),
       itemBuilder: (context, i) {
@@ -164,6 +167,6 @@ class _CitySearchPageState extends ConsumerState<CitySearchPage> {
           onTap: () => _select(city),
         );
       },
-    );
+    ));
   }
 }

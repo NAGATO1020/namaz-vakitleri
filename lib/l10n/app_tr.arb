@@ -16,12 +16,12 @@
   "done": "Tamam",
 
   "theme": "Tema",
-  "themeSystem": "Sistem",
+  "themeSystem": "Telefonla aynı",
   "themeLight": "Açık",
   "themeDark": "Koyu",
 
   "language": "Dil",
-  "languageSystem": "Sistem dili",
+  "languageSystem": "Telefonla aynı",
   "languageTurkish": "Türkçe",
   "languageEnglish": "English",
 
@@ -132,5 +132,20 @@
   "computedMonth": "* Türkiye Takvimi bu günleri henüz vermedi; vakitler hesaplandı.",
   "computedOwn": "Vakitler telefonda hesaplanıyor: imsâk 19°, yatsı 17°, temkinli (1983 öncesi usûl).",
   "computedRules": "Güneşin konumu NASA/JPL verisidir. Temkin, Fazilet Takvimi'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.",
-  "sourceOwn": "18 vakit · 1983 öncesi usûl, internetsiz hesaplanır"
+  "sourceOwn": "18 vakit · 1983 öncesi usûl, internetsiz hesaplanır",
+  "sectionTimes": "Vakitler",
+  "sectionNotification": "Bildirim",
+  "sectionAppearance": "Görünüm",
+  "sectionApp": "Uygulama",
+  "city": "Şehir",
+  "on": "Açık",
+  "off": "Kapalı",
+  "selectedCount": "{count} vakit seçili",
+  "@selectedCount": { "placeholders": { "count": { "type": "int" } } },
+  "onWithCount": "Açık · {count} vakit",
+  "@onWithCount": { "placeholders": { "count": { "type": "int" } } },
+  "remainingUntil": "{name} vaktine kalan",
+  "@remainingUntil": { "placeholders": { "name": { "type": "String" } } },
+  "nowTag": "{name} (şu an)",
+  "@nowTag": { "placeholders": { "name": { "type": "String" } } }
 }

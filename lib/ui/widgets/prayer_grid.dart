@@ -5,99 +5,62 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../core/prayer.dart';
 import '../../core/theme.dart';
 import '../../data/models/prayer_day.dart';
+import '../../domain/next_prayer.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 
-/// Günün vakitleri — turktakvim'in iki sütunlu düzenini korur.
-///
-/// Sol sütun İmsâk…Asr-ı Sânî, sağ sütun İsfirâr-ı Şems…Kıble Sâati.
-/// Gizlenen vakitler satırdan düşer; kalanların yeri değişmez.
+/// Günün vakitleri: tek sütun; çok vakit açıksa iki sütun, yukarıdan aşağıya.
 class PrayerGrid extends ConsumerWidget {
   const PrayerGrid({super.key, required this.day, required this.visible});
 
   final PrayerDay day;
   final Set<Prayer> visible;
 
+  /// Bundan çok vakit tek sütunda ekrana sığmaz.
+  static const _singleColumnLimit = 10;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(tickerProvider).valueOrNull ?? DateTime.now();
     final state = ref.watch(homeControllerProvider);
-    final zone = state.zone;
     final info = state.nextPrayer(now);
 
-    // Görünen vakitler ikiye bölünür: soldan sağa değil, yukarıdan aşağıya
-    // okunur — 18 vaktin hepsi açıkken turktakvim'in 9+9 düzeniyle birebir
-    // aynı olur, bir kısmı gizliyken de sütunlar dengeli kalır.
-    // Kaynağın o gün için vermediği vakitler (ör. Fazilet bâzı şehirlerde
-    // İşrak vermiyor) listeye "--:--" olarak girmesin.
+    // Kaynağın o gün için vermediği vakitler (ör. Fazilet işrak vermiyor)
+    // listeye "--:--" olarak girmesin.
     final shown = Prayer.values
         .where((p) => visible.contains(p) && day.timeOf(p) != null)
         .toList();
-    final split = (shown.length + 1) ~/ 2;
-    final left = shown.take(split).toList();
-    final right = shown.skip(split).toList();
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        padding: const EdgeInsets.all(8),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Ekran görüntüsündeki iki sütunlu düzen ancak sütun başına
-            // isim + saat sığdığında açılır. Dar telefonlarda (< ~330dp
-            // kullanılabilir genişlik) "Dahve-i Kübrâ" gibi uzun adlar
-            // kırpılacağı için tek sütuna düşülür.
-            final singleColumn = constraints.maxWidth < 330;
-            if (singleColumn) {
-              return Column(
-                children: [
-                  for (final prayer in [...left, ...right])
-                    _PrayerRow(
-                      prayer: prayer,
-                      day: day,
-                      now: now,
-                      zone: zone,
-                      nextAt: info?.nextAt,
-                      nextPrayer: info?.next,
-                      currentPrayer: info?.current,
-                    ),
-                ],
-              );
-            }
+            // Dar ekranda ya da büyük yazıda "Dahve-i Kübrâ" yarım sütuna sığmaz.
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final two = shown.length > _singleColumnLimit &&
+                constraints.maxWidth >= 330 * scale;
+            Widget column(Iterable<Prayer> prayers) => Column(
+                  children: [
+                    for (final prayer in prayers)
+                      _PrayerRow(
+                        prayer: prayer,
+                        day: day,
+                        now: now,
+                        zone: state.zone,
+                        info: info,
+                        compact: two,
+                      ),
+                  ],
+                );
+            if (!two) return column(shown);
+            final split = (shown.length + 1) ~/ 2;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      for (final prayer in left)
-                        _PrayerRow(
-                          prayer: prayer,
-                          day: day,
-                          now: now,
-                          zone: zone,
-                          nextAt: info?.nextAt,
-                          nextPrayer: info?.next,
-                          currentPrayer: info?.current,
-                        ),
-                    ],
-                  ),
-                ),
+                Expanded(child: column(shown.take(split))),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    children: [
-                      for (final prayer in right)
-                        _PrayerRow(
-                          prayer: prayer,
-                          day: day,
-                          now: now,
-                          zone: zone,
-                          nextAt: info?.nextAt,
-                          nextPrayer: info?.next,
-                          currentPrayer: info?.current,
-                        ),
-                    ],
-                  ),
-                ),
+                Expanded(child: column(shown.skip(split))),
               ],
             );
           },
@@ -113,18 +76,18 @@ class _PrayerRow extends ConsumerWidget {
     required this.day,
     required this.now,
     required this.zone,
-    required this.nextAt,
-    required this.nextPrayer,
-    required this.currentPrayer,
+    required this.info,
+    required this.compact,
   });
 
   final Prayer prayer;
   final PrayerDay day;
   final DateTime now;
   final tz.Location zone;
-  final DateTime? nextAt;
-  final Prayer? nextPrayer;
-  final Prayer? currentPrayer;
+  final NextPrayerInfo? info;
+
+  /// İki sütunlu, sıkışık düzen.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -136,8 +99,9 @@ class _PrayerRow extends ConsumerWidget {
     final rowState = switch (prayer) {
       // Yatsıdan sonra sıradaki vakit yarınındır; bugünün geçmiş İmsâk'i
       // "sıradaki" diye işaretlenmesin.
-      _ when prayer == nextPrayer && at == nextAt => PrayerRowState.next,
-      _ when prayer == currentPrayer => PrayerRowState.current,
+      _ when prayer == info?.next && at == info?.nextAt => PrayerRowState.next,
+      _ when prayer == info?.current && at == info?.currentAt =>
+        PrayerRowState.current,
       _ when at != null && !at.isAfter(now) => PrayerRowState.past,
       _ => PrayerRowState.upcoming,
     };
@@ -153,6 +117,11 @@ class _PrayerRow extends ConsumerWidget {
 
     final foreground = rowState.foreground(theme.colorScheme);
     final background = rowState.background(theme.colorScheme);
+    final name = prayer.localizedName(language);
+    final style = (compact
+            ? theme.textTheme.bodyMedium
+            : theme.textTheme.bodyLarge?.copyWith(fontSize: 17))
+        ?.copyWith(color: foreground, fontWeight: rowState.weight);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -167,38 +136,40 @@ class _PrayerRow extends ConsumerWidget {
                     .toggleNotify(prayer)
               : null,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
+            padding: EdgeInsets.symmetric(
+                horizontal: 10, vertical: compact ? 9 : 10),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    prayer.localizedName(language),
+                    rowState == PrayerRowState.current && !compact
+                        ? AppLocalizations.of(context).nowTag(name)
+                        : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: foreground,
-                      fontWeight: rowState.weight,
-                    ),
+                    style: style,
                   ),
                 ),
                 Text(
                   time ?? '--:--',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: rowState.weight,
+                  style: style?.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                SizedBox(
-                  width: 26,
-                  child: notify && notificationsOn
-                      ? Icon(
-                          Icons.notifications_active,
-                          size: 15,
-                          color: foreground.withValues(alpha: 0.75),
-                        )
-                      : const SizedBox.shrink(),
-                ),
+                if (notificationsOn)
+                  SizedBox(
+                    width: 24,
+                    child: notify
+                        ? Align(
+                            alignment: Alignment.centerRight,
+                            child: Icon(
+                              Icons.notifications_active_outlined,
+                              size: 16,
+                              color: foreground.withValues(alpha: 0.75),
+                            ),
+                          )
+                        : null,
+                  ),
               ],
             ),
           ),

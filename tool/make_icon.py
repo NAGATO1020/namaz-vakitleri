@@ -1,4 +1,4 @@
-"""Hilal uygulama ikonunu uretir.
+"""Uygulama ikonunu uretir: hilal ve cami; bildirim ikonu sade hilal.
 
 Ciktilar:
   android/app/src/main/res/mipmap-*/ic_launcher.png          (klasik ikon)
@@ -55,11 +55,45 @@ def _vertical_gradient(size: int, top: tuple, bottom: tuple) -> Image.Image:
     return img.resize((size, size), Image.BICUBIC)
 
 
-def _gold_layer(size: int) -> Image.Image:
-    """Hilalin kendisi — ustten alta hafif altin gecisi."""
-    grad = _vertical_gradient(size, GOLD_LIGHT, GOLD).convert("RGBA")
-    grad.putalpha(_crescent_mask(size))
-    return grad
+def _bezier(p0, p1, p2, p3, steps: int = 40) -> list:
+    out = []
+    for i in range(1, steps + 1):
+        t = i / steps
+        u = 1 - t
+        out.append(tuple(u**3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t**3 * d
+                         for a, b, c, d in zip(p0, p1, p2, p3)))
+    return out
+
+
+def _emblem(size: int) -> Image.Image:
+    """Altin hilal ve kucagindaki beyaz cami (kubbe + minare)."""
+    s = size * SS
+    k = s / 120  # cizim 120x120 birimlik; hilalin capi
+
+    def px(points):
+        return [(x * k, y * k) for x, y in points]
+
+    moon = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(moon)
+    d.ellipse([0, 0, s - 1, s - 1], fill=255)
+    cx, cy, r = 70 * k, 49 * k, 52 * k
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=0)
+
+    mosque = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(mosque)
+    dome = [(44, 84), (44, 66)]
+    dome += _bezier((44, 66), (44, 52), (58, 48), (64, 38))
+    dome += _bezier((64, 38), (70, 48), (84, 52), (84, 66))
+    dome += [(84, 84)]
+    d.polygon(px(dome), fill=255)
+    d.polygon(px([(91, 84), (91, 42), (95, 30), (99, 42), (99, 84)]), fill=255)
+
+    out = _vertical_gradient(size, GOLD_LIGHT, GOLD).convert("RGBA")
+    out.putalpha(moon.resize((size, size), Image.LANCZOS))
+    white = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+    white.putalpha(mosque.resize((size, size), Image.LANCZOS))
+    out.alpha_composite(white)
+    return out
 
 
 def full_icon(size: int, rounded: bool = False) -> Image.Image:
@@ -71,9 +105,8 @@ def full_icon(size: int, rounded: bool = False) -> Image.Image:
         ImageDraw.Draw(m).ellipse([0, 0, s - 1, s - 1], fill=255)
         bg.putalpha(m.resize((size, size), Image.LANCZOS))
 
-    # Hilal, tam ikonda biraz daha kucuk dursun (kenar bosluğu)
-    inner = round(size * 0.78)
-    crescent = _gold_layer(inner)
+    inner = round(size * (0.66 if rounded else 0.72))
+    crescent = _emblem(inner)
     out = bg.copy()
     off = (size - inner) // 2
     out.alpha_composite(crescent, (off, off))
@@ -83,8 +116,8 @@ def full_icon(size: int, rounded: bool = False) -> Image.Image:
 def adaptive_foreground(size: int) -> Image.Image:
     """Adaptive icon on katmani: 108dp tuvalin ortasindaki 66dp guvenli alan."""
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    inner = round(size * 0.58)  # 108 -> ~63dp, guvenli alanin icinde
-    canvas.alpha_composite(_gold_layer(inner), ((size - inner) // 2,) * 2)
+    inner = round(size * 0.46)  # 108 -> ~50dp; gorunen 72dp daireye rahat sigar
+    canvas.alpha_composite(_emblem(inner), ((size - inner) // 2,) * 2)
     return canvas
 
 

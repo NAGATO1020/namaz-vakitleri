@@ -45,7 +45,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get theme => 'Tema';
 
   @override
-  String get themeSystem => 'Sistem';
+  String get themeSystem => 'Telefonla aynı';
 
   @override
   String get themeLight => 'Açık';
@@ -57,7 +57,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get language => 'Dil';
 
   @override
-  String get languageSystem => 'Sistem dili';
+  String get languageSystem => 'Telefonla aynı';
 
   @override
   String get languageTurkish => 'Türkçe';
@@ -354,4 +354,45 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get sourceOwn => '18 vakit · 1983 öncesi usûl, internetsiz hesaplanır';
+
+  @override
+  String get sectionTimes => 'Vakitler';
+
+  @override
+  String get sectionNotification => 'Bildirim';
+
+  @override
+  String get sectionAppearance => 'Görünüm';
+
+  @override
+  String get sectionApp => 'Uygulama';
+
+  @override
+  String get city => 'Şehir';
+
+  @override
+  String get on => 'Açık';
+
+  @override
+  String get off => 'Kapalı';
+
+  @override
+  String selectedCount(int count) {
+    return '$count vakit seçili';
+  }
+
+  @override
+  String onWithCount(int count) {
+    return 'Açık · $count vakit';
+  }
+
+  @override
+  String remainingUntil(String name) {
+    return '$name vaktine kalan';
+  }
+
+  @override
+  String nowTag(String name) {
+    return '$name (şu an)';
+  }
 }

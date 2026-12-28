@@ -13,216 +13,317 @@ import 'diagnostics_page.dart';
 import 'widgets/permission_cards.dart';
 import 'widgets/update_card.dart';
 
+/// Kısa satırlar; uzun listeler kendi sayfasında açılır.
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(homeControllerProvider);
+    final settings =
+        ref.watch(homeControllerProvider.select((s) => s.settings));
     final controller = ref.read(homeControllerProvider.notifier);
-    final settings = state.settings;
-    final language = Localizations.localeOf(context).languageCode;
+    final supported = settings.source.supportedPrayers;
+
+    void open(Widget page) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settings)),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          _SectionTitle(l10n.calendarSourceTitle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              l10n.calendarSourceSubtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const PermissionCards(margin: EdgeInsets.only(bottom: 10)),
+          _Section(title: l10n.sectionTimes, children: [
+            _LinkTile(
+              icon: Icons.place_outlined,
+              title: l10n.city,
+              value: settings.cityId <= 0
+                  ? l10n.citySearchTitle
+                  : settings.cityDisplayName,
+              onTap: () => open(const CitySearchPage()),
             ),
+            _LinkTile(
+              icon: Icons.calendar_today_outlined,
+              title: l10n.calendarSourceTitle,
+              value: settings.source.displayName,
+              onTap: () => open(const _CalendarPage()),
+            ),
+            _LinkTile(
+              icon: Icons.checklist,
+              title: l10n.visiblePrayersTitle,
+              value: l10n.selectedCount(
+                  settings.visiblePrayers.where(supported.contains).length),
+              onTap: () => open(const _VisiblePrayersPage()),
+            ),
+          ]),
+          _Section(title: l10n.sectionNotification, children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.schedule),
+              value: settings.persistentNotification,
+              title: Text(l10n.persistentNotification),
+              subtitle: Text(l10n.persistentNotificationSubtitle),
+              onChanged: controller.setPersistentNotification,
+            ),
+            _LinkTile(
+              icon: Icons.notifications_outlined,
+              title: l10n.prayerNotifications,
+              value: settings.notificationsEnabled
+                  ? l10n.onWithCount(settings.effectiveNotifyPrayers.length)
+                  : l10n.off,
+              onTap: () => open(const _AlertsPage()),
+            ),
+          ]),
+          _Section(title: l10n.sectionAppearance, children: [
+            _LinkTile(
+              icon: Icons.dark_mode_outlined,
+              title: l10n.theme,
+              value: _themeName(l10n, settings.themeMode),
+              onTap: () => _choose<ThemeMode>(
+                context,
+                title: l10n.theme,
+                selected: settings.themeMode,
+                options: {
+                  for (final m in ThemeMode.values) m: _themeName(l10n, m),
+                },
+                onSelected: controller.setThemeMode,
+              ),
+            ),
+            _LinkTile(
+              icon: Icons.language,
+              title: l10n.language,
+              value: _languageName(l10n, settings.languageCode ?? ''),
+              onTap: () => _choose<String>(
+                context,
+                title: l10n.language,
+                selected: settings.languageCode ?? '',
+                options: {
+                  for (final c in const ['', 'tr', 'en'])
+                    c: _languageName(l10n, c),
+                },
+                onSelected: (c) =>
+                    controller.setLanguage(c.isEmpty ? null : c),
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.timer_outlined),
+              value: settings.showSecondsInCountdown,
+              title: Text(l10n.showSeconds),
+              onChanged: controller.setShowSeconds,
+            ),
+          ]),
+          _Section(title: l10n.sectionApp, children: [
+            const _VersionTile(),
+            ListTile(
+              leading: const Icon(Icons.rocket_launch_outlined),
+              title: Text(l10n.autostartTitle),
+              subtitle: Text(l10n.autostartSubtitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: ServiceBridge.openAutostartSettings,
+            ),
+            _LinkTile(
+              icon: Icons.fact_check_outlined,
+              title: l10n.diagnosticsTitle,
+              value: l10n.diagnosticsSubtitle,
+              onTap: () => open(const DiagnosticsPage()),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+String _themeName(AppLocalizations l10n, ThemeMode mode) => switch (mode) {
+      ThemeMode.system => l10n.themeSystem,
+      ThemeMode.light => l10n.themeLight,
+      ThemeMode.dark => l10n.themeDark,
+    };
+
+/// Boş kod: telefonun dili.
+String _languageName(AppLocalizations l10n, String code) => switch (code) {
+      'tr' => l10n.languageTurkish,
+      'en' => l10n.languageEnglish,
+      _ => l10n.languageSystem,
+    };
+
+/// Birkaç seçenekten biri; seçince kapanır.
+Future<void> _choose<T>(
+  BuildContext context, {
+  required String title,
+  required T selected,
+  required Map<T, String> options,
+  required void Function(T) onSelected,
+}) async {
+  final value = await showDialog<T>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(title),
+      children: [
+        RadioGroup<T>(
+          groupValue: selected,
+          onChanged: (v) => Navigator.of(context).pop(v),
+          child: Column(
+            children: [
+              for (final MapEntry(:key, :value) in options.entries)
+                RadioListTile<T>(value: key, title: Text(value)),
+            ],
           ),
-          RadioGroup<CalendarSource>(
-            groupValue: settings.source,
-            onChanged: (value) {
-              if (value != null) _confirmSourceChange(context, ref, value);
-            },
-            child: Column(
-              children: [
-                for (final source in CalendarSource.values)
-                  RadioListTile<CalendarSource>(
-                    value: source,
-                    title: Text(source.displayName),
-                    subtitle: Text(
-                      source == CalendarSource.hesap
-                          ? l10n.sourceOwn
-                          : source.supportsArbitraryDate
-                          ? l10n.sourceFull(source.supportedPrayers.length)
-                          : l10n.sourceLimited(source.supportedPrayers.length),
+        ),
+      ],
+    ),
+  );
+  if (value != null) onSelected(value);
+}
+
+/// Hangi takvim kullanılsın.
+class _CalendarPage extends ConsumerWidget {
+  const _CalendarPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final source =
+        ref.watch(homeControllerProvider.select((s) => s.settings.source));
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.calendarSourceTitle)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          _Hint(l10n.calendarSourceSubtitle),
+          _Section(children: [
+            RadioGroup<CalendarSource>(
+              groupValue: source,
+              onChanged: (value) {
+                if (value != null) _confirmSourceChange(context, ref, value);
+              },
+              child: Column(
+                children: [
+                  for (final s in CalendarSource.values)
+                    RadioListTile<CalendarSource>(
+                      value: s,
+                      title: Text(s.displayName),
+                      subtitle: Text(
+                        s == CalendarSource.hesap
+                            ? l10n.sourceOwn
+                            : s.supportsArbitraryDate
+                                ? l10n.sourceFull(s.supportedPrayers.length)
+                                : l10n.sourceLimited(s.supportedPrayers.length),
+                      ),
                     ),
-                    isThreeLine: false,
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-
-          _SectionTitle(l10n.location),
-          ListTile(
-            leading: const Icon(Icons.place_outlined),
-            title: Text(settings.cityId <= 0
-                ? l10n.citySearchTitle
-                : settings.cityDisplayName),
-            subtitle: Text(l10n.changeCity),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CitySearchPage()),
-            ),
-          ),
-
-          _SectionTitle(l10n.theme),
-          RadioGroup<ThemeMode>(
-            groupValue: settings.themeMode,
-            onChanged: (mode) {
-              if (mode != null) controller.setThemeMode(mode);
-            },
-            child: Column(
-              children: [
-                RadioListTile<ThemeMode>(
-                    value: ThemeMode.system, title: Text(l10n.themeSystem)),
-                RadioListTile<ThemeMode>(
-                    value: ThemeMode.light, title: Text(l10n.themeLight)),
-                RadioListTile<ThemeMode>(
-                    value: ThemeMode.dark, title: Text(l10n.themeDark)),
-              ],
-            ),
-          ),
-
-          _SectionTitle(l10n.language),
-          RadioGroup<String?>(
-            groupValue: settings.languageCode,
-            onChanged: controller.setLanguage,
-            child: Column(
-              children: [
-                RadioListTile<String?>(
-                    value: null, title: Text(l10n.languageSystem)),
-                RadioListTile<String?>(
-                    value: 'tr', title: Text(l10n.languageTurkish)),
-                RadioListTile<String?>(
-                    value: 'en', title: Text(l10n.languageEnglish)),
-              ],
-            ),
-          ),
-
-          _SectionTitle(l10n.visiblePrayersTitle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text(
-              l10n.visiblePrayersSubtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.done_all, size: 18),
-                  label: Text(l10n.selectAll),
-                  onPressed: () =>
-                      controller.setVisible(Prayer.values.toSet()),
+          ]),
+          _Section(title: l10n.sourceTitle, children: [
+            if (source == CalendarSource.hesap)
+              ListTile(
+                leading: const Icon(Icons.calculate_outlined),
+                title: Text(l10n.computedOwn),
+                subtitle: Text(l10n.computedRules),
+              )
+            else
+              ListTile(
+                leading: const Icon(Icons.public),
+                title: Text(l10n.sourceNote(source.displayName)),
+                subtitle:
+                    Text(l10n.openSource(Uri.parse(source.homepage).host)),
+                onTap: () => launchUrl(
+                  Uri.parse(source.homepage),
+                  mode: LaunchMode.externalApplication,
                 ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  icon: const Icon(Icons.remove_done, size: 18),
-                  label: Text(l10n.clearAll),
-                  onPressed: () => controller.setVisible(const {}),
-                ),
-              ],
-            ),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ana ekranda ve widget'larda görünen vakitler.
+class _VisiblePrayersPage extends ConsumerWidget {
+  const _VisiblePrayersPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final settings =
+        ref.watch(homeControllerProvider.select((s) => s.settings));
+    final controller = ref.read(homeControllerProvider.notifier);
+    final language = Localizations.localeOf(context).languageCode;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.visiblePrayersTitle)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          _Hint(l10n.visiblePrayersSubtitle),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.done_all, size: 18),
+                label: Text(l10n.selectAll),
+                onPressed: () => controller.setVisible(Prayer.values.toSet()),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.remove_done, size: 18),
+                label: Text(l10n.clearAll),
+                onPressed: () => controller.setVisible(const {}),
+              ),
+            ],
           ),
           // Seçili kaynağın vermediği vakitler listelenmez; olmayan bir vakti
           // açtırmak yanıltıcı olurdu.
-          for (final prayer in Prayer.values)
-            if (settings.source.supportedPrayers.contains(prayer))
-              CheckboxListTile(
-                dense: true,
-                value: settings.visiblePrayers.contains(prayer),
-                title: Text(prayer.localizedName(language)),
-                onChanged: (_) => controller.toggleVisible(prayer),
-              ),
-
-          _SectionTitle(l10n.notificationsTitle),
-          const PermissionCards(),
-          SwitchListTile(
-            value: settings.notificationsEnabled,
-            title: Text(l10n.prayerNotifications),
-            subtitle: Text(l10n.prayerNotificationsSubtitle),
-            onChanged: controller.setNotificationsEnabled,
-          ),
-          SwitchListTile(
-            value: settings.persistentNotification,
-            title: Text(l10n.persistentNotification),
-            subtitle: Text(l10n.persistentNotificationSubtitle),
-            onChanged: controller.setPersistentNotification,
-          ),
-          SwitchListTile(
-            value: settings.showSecondsInCountdown,
-            title: Text(l10n.showSeconds),
-            onChanged: controller.setShowSeconds,
-          ),
-          if (settings.notificationsEnabled) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text(
-                l10n.notifyPrayersTitle,
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-            ),
+          _Section(children: [
             for (final prayer in Prayer.values)
-              if (prayer.isInChronologicalChain &&
-                  settings.source.supportedPrayers.contains(prayer))
+              if (settings.source.supportedPrayers.contains(prayer))
                 CheckboxListTile(
-                  dense: true,
-                  value: settings.notifyPrayers.contains(prayer),
+                  value: settings.visiblePrayers.contains(prayer),
                   title: Text(prayer.localizedName(language)),
-                  onChanged: (_) => controller.toggleNotify(prayer),
+                  onChanged: (_) => controller.toggleVisible(prayer),
                 ),
-          ],
+          ]),
+        ],
+      ),
+    );
+  }
+}
 
-          _SectionTitle(l10n.sourceTitle),
-          if (settings.source == CalendarSource.hesap)
-            ListTile(
-              leading: const Icon(Icons.calculate_outlined),
-              title: Text(l10n.computedOwn),
-              subtitle: Text(l10n.computedRules),
-            )
-          else
-            ListTile(
-            leading: const Icon(Icons.public),
-            title: Text(l10n.sourceNote(settings.source.displayName)),
-            subtitle: Text(l10n.openSource(
-                Uri.parse(settings.source.homepage).host)),
-            onTap: () => launchUrl(
-              Uri.parse(settings.source.homepage),
-              mode: LaunchMode.externalApplication,
-            ),
-          ),
+/// Vakit girince gelen bildirimler.
+class _AlertsPage extends ConsumerWidget {
+  const _AlertsPage();
 
-          _SectionTitle(l10n.reliabilityTitle),
-          ListTile(
-            leading: const Icon(Icons.rocket_launch_outlined),
-            title: Text(l10n.autostartTitle),
-            subtitle: Text(l10n.autostartSubtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: ServiceBridge.openAutostartSettings,
-          ),
-          ListTile(
-            leading: const Icon(Icons.fact_check_outlined),
-            title: Text(l10n.diagnosticsTitle),
-            subtitle: Text(l10n.diagnosticsSubtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const DiagnosticsPage()),
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final settings =
+        ref.watch(homeControllerProvider.select((s) => s.settings));
+    final controller = ref.read(homeControllerProvider.notifier);
+    final language = Localizations.localeOf(context).languageCode;
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.prayerNotifications)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          _Section(children: [
+            SwitchListTile(
+              value: settings.notificationsEnabled,
+              title: Text(settings.notificationsEnabled ? l10n.on : l10n.off),
+              subtitle: Text(l10n.prayerNotificationsSubtitle),
+              onChanged: controller.setNotificationsEnabled,
             ),
-          ),
-          const _VersionTile(),
+          ]),
+          if (settings.notificationsEnabled)
+            _Section(title: l10n.notifyPrayersTitle, children: [
+              for (final prayer in Prayer.values)
+                if (prayer.isInChronologicalChain &&
+                    settings.source.supportedPrayers.contains(prayer))
+                  CheckboxListTile(
+                    value: settings.notifyPrayers.contains(prayer),
+                    title: Text(prayer.localizedName(language)),
+                    onChanged: (_) => controller.toggleNotify(prayer),
+                  ),
+            ]),
         ],
       ),
     );
@@ -338,8 +439,73 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
+/// Başlıklı kart; satırların arasına ince çizgi koyar.
+class _Section extends StatelessWidget {
+  const _Section({this.title, required this.children});
+
+  final String? title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+              child: Text(
+                title!,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (i, child) in children.indexed) ...[
+                  if (i > 0) const Divider(indent: 16, endIndent: 16),
+                  child,
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Adı, o anki değeri ve ok: dokununca ayar açılır.
+class _LinkTile extends StatelessWidget {
+  const _LinkTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(value),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      );
+}
+
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
 
   final String text;
 
@@ -347,18 +513,11 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Text(
-        // Dart'ın büyük harfe çevirmesi Türkçedeki i → İ'yi bilmez.
-        (Localizations.localeOf(context).languageCode == 'tr'
-                ? text.replaceAll('i', 'İ')
-                : text)
-            .toUpperCase(),
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
-        ),
+        text,
+        style: theme.textTheme.bodySmall
+            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
     );
   }

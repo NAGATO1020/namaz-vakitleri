@@ -45,7 +45,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get theme => 'Theme';
 
   @override
-  String get themeSystem => 'System';
+  String get themeSystem => 'Same as phone';
 
   @override
   String get themeLight => 'Light';
@@ -57,7 +57,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get language => 'Language';
 
   @override
-  String get languageSystem => 'System language';
+  String get languageSystem => 'Same as phone';
 
   @override
   String get languageTurkish => 'Türkçe';
@@ -354,4 +354,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourceOwn => '18 times · pre-1983 method, calculated offline';
+
+  @override
+  String get sectionTimes => 'Times';
+
+  @override
+  String get sectionNotification => 'Notification';
+
+  @override
+  String get sectionAppearance => 'Appearance';
+
+  @override
+  String get sectionApp => 'App';
+
+  @override
+  String get city => 'City';
+
+  @override
+  String get on => 'On';
+
+  @override
+  String get off => 'Off';
+
+  @override
+  String selectedCount(int count) {
+    return '$count times selected';
+  }
+
+  @override
+  String onWithCount(int count) {
+    return 'On · $count times';
+  }
+
+  @override
+  String remainingUntil(String name) {
+    return 'Until $name';
+  }
+
+  @override
+  String nowTag(String name) {
+    return '$name (now)';
+  }
 }

@@ -28,27 +28,50 @@ class HomePage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(state.settings.cityName,
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
-            if (state.settings.cityRegion.isNotEmpty)
-              Text(state.settings.cityRegion,
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: l10n.changeCity,
-            icon: const Icon(Icons.place_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CitySearchPage()),
+        toolbarHeight: 68,
+        titleSpacing: 8,
+        title: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const CitySearchPage()),
+          ),
+          child: Semantics(
+            button: true,
+            hint: l10n.changeCity,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          state.settings.cityName,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Icon(Icons.expand_more,
+                          size: 20, color: theme.colorScheme.onSurfaceVariant),
+                    ],
+                  ),
+                  if (state.today != null)
+                    Text(
+                      _dateLine(context, state.today!),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
             ),
           ),
+        ),
+        actions: [
           IconButton(
             tooltip: l10n.monthlyTitle,
             icon: const Icon(Icons.calendar_month_outlined),
@@ -73,6 +96,26 @@ class HomePage extends ConsumerWidget {
     );
   }
 }
+
+/// "28 Aralık Pazartesi · 19 Receb 1448"
+String _dateLine(BuildContext context, PrayerDay day) {
+  final locale = Localizations.localeOf(context);
+  final date = DateFormat(
+          locale.languageCode == 'tr' ? 'd MMMM EEEE' : 'EEEE, d MMMM',
+          locale.toLanguageTag())
+      .format(day.date);
+  final hijri = day.hijriDate
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map(_capitalised)
+      .join(' ');
+  return hijri.isEmpty ? date : '$date · $hijri';
+}
+
+/// Kaynak ay adını "RECEB" diye büyük verir. Dart Türkçe I/İ ayrımını bilmez.
+String _capitalised(String word) =>
+    word.substring(0, 1) +
+    word.substring(1).replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
 
 class _Body extends ConsumerWidget {
   const _Body({required this.state});
@@ -136,67 +179,33 @@ class _Body extends ConsumerWidget {
                   : l10n.errorOffline),
           const SizedBox(height: 12),
         ],
-        _DateHeader(day: today),
-        if (today.computed) ...[
-          const SizedBox(height: 6),
+        if (today.computed &&
+            state.settings.source != CalendarSource.hesap) ...[
           Text(
-            state.settings.source == CalendarSource.hesap
-                ? l10n.computedOwn
-                : l10n.computedToday,
+            l10n.computedToday,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
+          const SizedBox(height: 12),
         ],
-        const SizedBox(height: 16),
+        if (state.todayHolyDay != null) ...[
+          const HolyDayCard(),
+          const SizedBox(height: 12),
+        ],
         const CountdownHeader(),
-        const SizedBox(height: 16),
-        const HolyDayCard(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         PrayerGrid(
           day: today,
           visible: state.settings.effectiveVisiblePrayers,
         ),
-        const SizedBox(height: 16),
-        _QiblaNote(day: today),
-        // Hesaplanan günde kaynağı târihin altındaki not söylüyor.
-        if (!today.computed) ...[
-          const SizedBox(height: 24),
-          const _SourceNote(),
+        const SizedBox(height: 12),
+        if (state.todayHolyDay == null && state.holyDays.isNotEmpty) ...[
+          const HolyDayCard(),
+          const SizedBox(height: 12),
         ],
-      ],
-    );
-  }
-}
-
-class _DateHeader extends StatelessWidget {
-  const _DateHeader({required this.day});
-
-  final PrayerDay day;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final gregorian =
-        DateFormat.yMMMMEEEEd(locale).format(day.date);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          gregorian,
-          style: theme.textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        if (day.hijriDate.isNotEmpty)
-          Text(
-            day.hijriDate,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.3,
-            ),
-          ),
+        _QiblaNote(day: today),
+        const SizedBox(height: 16),
+        const _SourceNote(),
       ],
     );
   }
@@ -277,15 +286,12 @@ class _SourceNote extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final source =
-        ref.watch(homeControllerProvider.select((s) => s.settings.source));
-    return Center(
-      child: Text(
-        AppLocalizations.of(context).sourceNote(source.displayName),
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall
-            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-      ),
+    final settings = ref.watch(homeControllerProvider.select((s) => s.settings));
+    return Text(
+      '${settings.cityDisplayName}\n${settings.source.displayName}',
+      textAlign: TextAlign.center,
+      style: theme.textTheme.bodySmall
+          ?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5),
     );
   }
 }

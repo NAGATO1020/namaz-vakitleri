@@ -91,7 +91,7 @@ def main():
     (ROOT / "update.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8", newline="\n")
-    run("git", "commit", "-m", f"{version} duyurusu", "update.json")
+    run("git", "commit", "-m", f"{version} duyurusu\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>", "update.json")
     run("git", "push", "origin", "main")
     print("Yayınlandı.")
 

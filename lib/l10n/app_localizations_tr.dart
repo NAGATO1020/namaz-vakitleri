@@ -350,7 +350,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get computedRules =>
-      'Temkin, Fazilet Takvimi\'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.';
+      'Güneşin konumu NASA/JPL verisidir. Temkin, Fazilet Takvimi\'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.';
 
   @override
   String get sourceOwn => '18 vakit · 1983 öncesi usûl, internetsiz hesaplanır';

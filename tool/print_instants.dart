@@ -14,6 +14,7 @@ void main() {
     for (final (name, lat, lon, zone) in const [
       ('Istanbul', 41.0, 29.0, 'Europe/Istanbul'),
       ('Mekke', 21.4225, 39.8262, 'Asia/Riyadh'),
+      ('Fribourg', 46.8, 7.15, 'Europe/Zurich'),
       ('Berlin', 52.5, 13.4, 'Europe/Berlin'),
     ]) {
       final calculator = PrayerCalculator(

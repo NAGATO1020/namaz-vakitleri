@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:namaz_vakitleri/core/calendar_source.dart';
@@ -8,6 +9,7 @@ import 'package:namaz_vakitleri/data/models/settings.dart';
 import 'package:namaz_vakitleri/data/turktakvim_parser.dart';
 import 'package:namaz_vakitleri/domain/city_zone.dart';
 import 'package:namaz_vakitleri/domain/prayer_calculator.dart';
+import 'package:namaz_vakitleri/domain/sun_table.dart';
 import 'package:namaz_vakitleri/state/app_state.dart';
 
 /// Hesap, Türkiye Takvimi'nin 2026'da altı şehir için yayınladığı vakitlerle
@@ -131,6 +133,28 @@ void main() {
     // Bilinen tek fark; bir dakika geç, yani ihtiyatlı tarafta.
     expect(different, ['Europe/Zurich 2027-03-15 ikindi 16:01 -> 16:02']);
     expect(compared, 137);
+  });
+
+  test('NASA tablosunun her satırı bağımsız formülle uyuşur', () {
+    expect(sunEquation, hasLength(sunDeclination.length));
+    for (var i = 0; i < sunDeclination.length; i++) {
+      final at = DateTime.fromMillisecondsSinceEpoch(
+          (sunTableStart + i) * 86400000, isUtc: true);
+      final (declination, equation) = PrayerCalculator.sunByFormula(at);
+      expect(sunDeclination[i] / 36000,
+          closeTo(declination * 180 / math.pi, 0.01), reason: '$at');
+      expect(sunEquation[i] / 6000, closeTo(equation, 0.1), reason: '$at');
+    }
+  });
+
+  test('tablo bitince hesap sıçramadan sürer', () {
+    final own = PrayerCalculator.ottoman(
+        latitude: 46.8, longitude: 7.15, zone: CityZone.locate('Europe/Zurich')!);
+    for (var i = 0; i < 12; i++) {
+      final a = own.instants(DateTime(2049, 12, 28 + i))[Prayer.ogle.index]!;
+      final b = own.instants(DateTime(2049, 12, 29 + i))[Prayer.ogle.index]!;
+      expect(b.difference(a).inSeconds, inInclusiveRange(86400, 86445));
+    }
   });
 
   test('yaz ve kış saati ülkenin kuralıyla uygulanır', () {

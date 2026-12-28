@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/prayer.dart';
 import '../data/models/prayer_day.dart';
 import 'city_zone.dart';
+import 'sun_table.dart';
 
 /// Vakitleri güneşin konumundan hesaplar: 1983 öncesi usûl.
 ///
@@ -24,6 +25,8 @@ import 'city_zone.dart';
 /// 17°, 19° ve temkin kuralları iki takvimin kendi açıklamalarından alındı;
 /// kalanı Türkiye Takvimi'nin 2026 vakitlerinden (6 şehir, 162 gün) ölçüldü.
 /// Aynı vakitlerle sınanıyor: `test/prayer_calculator_test.dart`.
+///
+/// Güneşin konumu NASA/JPL Horizons'tan gelir (`sun_table.dart`, 2026–2049).
 ///
 /// Osmanlı Takvimi aynı açıları [OttomanMargins] ile kullanır; yukarıdaki tek
 /// temkin, Türkiye Takvimi'nin yayınlamadığı günleri doldurmak içindir.
@@ -175,8 +178,24 @@ class PrayerCalculator {
   static double _rad(double degrees) => degrees * math.pi / 180;
   static double _deg(double radians) => radians * 180 / math.pi;
 
-  /// Güneşin meyli (radyan) ve zaman denklemi (dakika) — NOAA formülleri.
+  /// Güneşin meyli (radyan) ve zaman denklemi (dakika): NASA/JPL tablosundan,
+  /// tablonun dışındaki yıllarda formülle.
   static (double, double) _sun(DateTime at) {
+    final days = at.millisecondsSinceEpoch / 86400000 - sunTableStart;
+    final i = days.floor();
+    if (i < 1 || i + 2 >= sunDeclination.length) return sunByFormula(at);
+    final x = days - i;
+    // Dört komşu günden üçüncü derece ara değer.
+    double at4(List<int> v) =>
+        -x * (x - 1) * (x - 2) / 6 * v[i - 1] +
+        (x + 1) * (x - 1) * (x - 2) / 2 * v[i] -
+        (x + 1) * x * (x - 2) / 2 * v[i + 1] +
+        (x + 1) * x * (x - 1) / 6 * v[i + 2];
+    return (_rad(at4(sunDeclination) / 36000), at4(sunEquation) / 6000);
+  }
+
+  /// NOAA formülleri; JPL'den en çok birkaç sâniye ayrılır.
+  static (double, double) sunByFormula(DateTime at) {
     final julian = at.millisecondsSinceEpoch / 86400000 + 2440587.5;
     final t = (julian - 2451545) / 36525;
     final l = _rad((280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360);
@@ -220,7 +239,10 @@ class PrayerCalculator {
     for (var i = 0; i < 4; i++) {
       final (declination, _) = _sun(at);
       final lat = _rad(latitude);
-      final cosine = (math.sin(altitude(declination)) -
+      // Tablo yerin merkezinden; yer yüzünden güneş 8,8" kadar alçak görünür.
+      final seen = altitude(declination);
+      final height = seen + _rad(8.794 / 3600) * math.cos(seen);
+      final cosine = (math.sin(height) -
               math.sin(lat) * math.sin(declination)) /
           (math.cos(lat) * math.cos(declination));
       if (cosine.abs() > 1) return null;

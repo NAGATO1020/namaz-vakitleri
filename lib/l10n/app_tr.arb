@@ -131,6 +131,6 @@
   "computedToday": "Türkiye Takvimi bugünün vaktini vermedi; vakitler hesaplandı.",
   "computedMonth": "* Türkiye Takvimi bu günleri henüz vermedi; vakitler hesaplandı.",
   "computedOwn": "Vakitler telefonda hesaplanıyor: imsâk 19°, yatsı 17°, temkinli (1983 öncesi usûl).",
-  "computedRules": "Temkin, Fazilet Takvimi'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.",
+  "computedRules": "Güneşin konumu NASA/JPL verisidir. Temkin, Fazilet Takvimi'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.",
   "sourceOwn": "18 vakit · 1983 öncesi usûl, internetsiz hesaplanır"
 }

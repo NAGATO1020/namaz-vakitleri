@@ -56,8 +56,11 @@ Türkiye Takvimi'nin vermediği günler de aynı açılarla, ama şehrin Türkiy
 Takvimi vakitlerinden ölçülen temkiniyle doldurulur.
 
 Kurallar `lib/domain/prayer_calculator.dart` içinde. Denetim:
-`test/prayer_calculator_test.dart` ve `tool/check_with_jpl.py` (NASA/JPL güneş
-konumu; en çok 5 saniye fark).
+`test/prayer_calculator_test.dart` ve `tool/check_with_jpl.py`.
+
+Güneşin konumu NASA/JPL Horizons'ın günlük tablosudur (2026–2049,
+`tool/make_sun_table.py` ile üretilir); dört şehirde bir yıl boyunca JPL'nin
+kendi hesabından en çok 0,1 saniye ayrılır. 2050'den sonra formül kullanılır.
 
 ### Fazilet Takvimi
 

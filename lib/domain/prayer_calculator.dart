@@ -68,7 +68,7 @@ class PrayerCalculator {
     for (final day in official) {
       for (final p in const [Prayer.ogle, Prayer.ikindi, Prayer.yatsi]) {
         final real = day.instantOf(p, zone);
-        final base = bare._instants(day.date)[p.index];
+        final base = bare.instants(day.date)[p.index];
         if (real == null || base == null) continue;
         found.add(real.difference(base).inSeconds / 60);
       }
@@ -81,12 +81,12 @@ class PrayerCalculator {
   }
 
   PrayerDay day(int cityId, DateTime date) {
-    final instants = _instants(date);
+    final raw = instants(date);
     return PrayerDay(
       cityId: cityId,
       date: DateTime(date.year, date.month, date.day),
       times: [
-        for (final p in Prayer.values) _format(p, instants[p.index]),
+        for (final p in Prayer.values) _format(p, raw[p.index]),
       ],
       hijriDate: '',
       computed: true,
@@ -102,7 +102,8 @@ class PrayerCalculator {
     return '${two(local.hour)}:${two(local.minute)}';
   }
 
-  List<DateTime?> _instants(DateTime date) {
+  /// [Prayer.index] sırasıyla yuvarlanmamış ânlar (UTC).
+  List<DateTime?> instants(DateTime date) {
     final out = List<DateTime?>.filled(Prayer.values.length, null);
     DateTime? shift(DateTime? at, double minutes) =>
         at?.add(Duration(milliseconds: (minutes * 60000).round()));

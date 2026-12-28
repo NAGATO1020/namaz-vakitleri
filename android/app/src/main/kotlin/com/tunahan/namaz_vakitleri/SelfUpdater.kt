@@ -113,6 +113,7 @@ object SelfUpdater {
                 .setContentTitle(title)
                 .setContentText(text)
                 .setAutoCancel(true)
+                .setGroup(Notifications.GROUP_UPDATE)
                 .setContentIntent(tap)
                 .build()
         )

@@ -20,10 +20,14 @@ object PrayerEngine {
 
     private const val PREFS = "PrayerEngine"
     private const val KEY_LAST_TICK = "last_tick"
+    private const val KEY_ANNOUNCED = "announced"
     private const val KEY_CONFIG = "config"
 
     /** Bundan daha eski bir vakit için artık "girdi" denmez. */
     private const val MAX_LATENESS_MS = 30 * 60_000L
+
+    /** "Vakit girdi" bildirimi bu kadar sonra kendiliğinden kalkar. */
+    private const val ALERT_LIFETIME_MS = 60 * 60_000L
 
     @Synchronized
     fun tick(context: Context, reason: String) {
@@ -50,7 +54,16 @@ object PrayerEngine {
         )
         prefs.edit().putLong(KEY_LAST_TICK, now).putString(KEY_CONFIG, config).apply()
 
-        PrayerSchedule(snapshot).alertsBetween(since, now).forEach { entry ->
+        // Saat vakitten hemen sonra birkaç saniye geri düzeltilirse aynı vakit
+        // yeniden "girer"; bildirilmiş olanlar ayıklanır.
+        val announced = prefs.getString(KEY_ANNOUNCED, "").orEmpty().split(",")
+        val due = PrayerSchedule(snapshot).alertsBetween(since, now)
+            .filter { it.atMillis.toString() !in announced }
+        if (due.isEmpty()) return
+        prefs.edit().putString(
+            KEY_ANNOUNCED, (announced + due.map { it.atMillis.toString() }).takeLast(12).joinToString(",")
+        ).apply()
+        due.forEach { entry ->
             EventLog.add(context, "vakit bildirimi: ${entry.index} (${entry.time})")
             notifyPrayer(context, snapshot, entry)
         }
@@ -82,10 +95,12 @@ object PrayerEngine {
             .setShowWhen(true)
             .setContentIntent(Notifications.openAppIntent(context))
             .setAutoCancel(true)
+            .setGroup(Notifications.GROUP_PRAYER)
+            .setTimeoutAfter(ALERT_LIFETIME_MS)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .build()
-        Notifications.post(context, Notifications.prayerNotificationId(entry.index), notification)
+        Notifications.post(context, Notifications.ID_PRAYER, notification)
     }
 }

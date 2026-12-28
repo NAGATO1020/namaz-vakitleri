@@ -89,6 +89,7 @@ object OngoingNotification {
             .setSmallIcon(R.drawable.ic_stat_crescent)
             .setContentIntent(Notifications.openAppIntent(context))
             .setOngoing(true)
+            .setGroup(Notifications.GROUP_ONGOING)
             .setShowWhen(false)
             // Her yeniden basılışta ses/titreşim tetiklenmesin.
             //

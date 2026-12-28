@@ -165,11 +165,16 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get errorNotPublished =>
-      'Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.';
+      'Takvim bu günlerin vakitlerini henüz yayınlamadı.';
+
+  @override
+  String errorServer(String name) {
+    return '$name sunucusu şu an vakit vermiyor. Biraz sonra yeniden deneyin ya da ayarlardan başka bir takvim seçin.';
+  }
 
   @override
   String get errorCityNotSupported =>
-      'Bu şehir için vakitler hesaplanamıyor. Güneşin ufkun altına inmediği enlemlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.';
+      'Bu şehir için vakitler alınamıyor. Güneşin doğmadığı ya da batmadığı günlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.';
 
   @override
   String errorGeneric(String message) {
@@ -181,7 +186,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get calendarSourceSubtitle =>
-      'Vakitler seçtiğiniz takvimden alınır. Takvimi değiştirince öncekinin indirdiği vakitler silinir.';
+      'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi\'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.';
 
   @override
   String sourceFull(int count) {

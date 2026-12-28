@@ -48,6 +48,11 @@ class CalendarNotPublishedException implements Exception {
 }
 
 /// Ağ katmanı hatası.
+/// Sunucuya ulaşıldı ama vakit vermedi (ör. 403).
+class PrayerServerException extends PrayerNetworkException {
+  PrayerServerException(super.message);
+}
+
 class PrayerNetworkException implements Exception {
   PrayerNetworkException(this.message);
   final String message;

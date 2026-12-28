@@ -92,6 +92,9 @@ class _MonthPageState extends ConsumerState<MonthPage> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
     } on CalendarNotPublishedException {
+      await _loadCache();
+      if (!mounted) return;
+      await ref.read(homeControllerProvider.notifier).publish();
       if (!mounted) return;
       setState(() {
         _downloading = false;

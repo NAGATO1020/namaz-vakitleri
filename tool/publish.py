@@ -13,12 +13,12 @@ import pathlib
 import re
 import subprocess
 import sys
-import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APKS = ROOT / "build/app/outputs/flutter-apk"
 REPO = "NAGATO1020/namaz-vakitleri"
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+CURL = "C:/Windows/System32/curl.exe"
 SDK_TOOLS = max(pathlib.Path("C:/dev/android-sdk/build-tools").iterdir())
 
 
@@ -82,9 +82,12 @@ def main():
     run("gh", "release", "create", f"v{version}", *files,
         "--repo", REPO, "--target", "main", "--title", version, "--notes", notes)
     for entry in entries.values():
-        with urllib.request.urlopen(entry["url"], timeout=120) as response:
-            if hashlib.sha256(response.read()).hexdigest() != entry["sha256"]:
-                sys.exit(f"HATA: inen dosya farklı: {entry['url']}")
+        # Sistemin sertifika deposunu kullanan curl; Python'unki bu bilgisayarda
+        # bağlantıyı reddediyor.
+        body = subprocess.run([CURL, "-sSfL", "--max-time", "180", entry["url"]],
+                              capture_output=True, check=True).stdout
+        if hashlib.sha256(body).hexdigest() != entry["sha256"]:
+            sys.exit(f"HATA: inen dosya farklı: {entry['url']}")
     (ROOT / "update.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8", newline="\n")

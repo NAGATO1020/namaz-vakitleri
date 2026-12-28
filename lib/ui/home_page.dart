@@ -115,7 +115,9 @@ class _Body extends ConsumerWidget {
         icon: Icons.cloud_off_outlined,
         message: state.error is CalendarNotPublishedException
             ? l10n.errorNotPublished
-            : l10n.errorNoData,
+            : state.error is PrayerServerException
+                ? l10n.errorServer(state.settings.source.displayName)
+                : l10n.errorNoData,
         actionLabel: l10n.retry,
         onAction: () => ref.read(homeControllerProvider.notifier).refresh(),
       );
@@ -128,7 +130,10 @@ class _Body extends ConsumerWidget {
         const UpdateCard(),
         const PermissionCards(margin: EdgeInsets.only(bottom: 10)),
         if (state.error != null && state.usingCache) ...[
-          _OfflineBanner(message: l10n.errorOffline),
+          _OfflineBanner(
+              message: state.error is PrayerServerException
+                  ? l10n.errorServer(state.settings.source.displayName)
+                  : l10n.errorOffline),
           const SizedBox(height: 12),
         ],
         _DateHeader(day: today),
@@ -153,8 +158,11 @@ class _Body extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         _QiblaNote(day: today),
-        const SizedBox(height: 24),
-        const _SourceNote(),
+        // Hesaplanan günde kaynağı târihin altındaki not söylüyor.
+        if (!today.computed) ...[
+          const SizedBox(height: 24),
+          const _SourceNote(),
+        ],
       ],
     );
   }

@@ -63,7 +63,7 @@ class PrayerRepository {
 
   /// Kaç günlük geçmiş saklanacağı. Kullanıcı yer kaplamasın diye bir aylık
   /// geçmişin yeterli olduğunu söyledi; daha eskisi her açılışta silinir.
-  static const int retentionDays = 31;
+  static const int retentionDays = 400;
 
   PrayerSource _sourceFor(CalendarSource source) =>
       _sources[source] ?? _sources.values.first;
@@ -192,8 +192,8 @@ class PrayerRepository {
             if (!await _hasAnyDay(cityId)) rethrow;
             throw const CalendarNotPublishedException();
           }
-          failed += dayCount - i;
-          break;
+          await _store(pending);
+          throw const CalendarNotPublishedException();
         } catch (_) {
           failed++;
         }
@@ -316,8 +316,8 @@ class PrayerRepository {
 
   /// [retentionDays] günden eski kayıtları siler.
   ///
-  /// Geçmiş vakitler yalnızca "içinde bulunulan vakit" hesabı için gerekli;
-  /// aylardan eskisini tutmak yer kaplamaktan başka işe yaramıyor.
+  /// Kullanıcının elle indirdiği geçmiş aylar da korunsun diye bir yıldan
+  /// uzun tutulur; yıllar içinde veritabanı büyümesin diye yine de sınırlıdır.
   Future<int> pruneOldDays({DateTime? now}) async {
     final today = now ?? DateTime.now();
     final cutoff = today.addDays(-retentionDays);

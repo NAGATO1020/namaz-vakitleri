@@ -178,7 +178,7 @@ class FaziletSource implements PrayerSource {
         throw CityNotSupportedException(0, 'şehir bulunamadı');
       }
       if (response.statusCode != 200) {
-        throw PrayerNetworkException(
+        throw PrayerServerException(
             'Fazilet sunucusu ${response.statusCode} döndü');
       }
       return utf8.decode(response.bodyBytes, allowMalformed: true);

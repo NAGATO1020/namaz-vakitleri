@@ -165,11 +165,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorNotPublished =>
-      'The calendar has not published times for this day yet. Try again later, or choose the other calendar in settings.';
+      'The calendar has not published times for these days yet.';
+
+  @override
+  String errorServer(String name) {
+    return 'The $name server is not giving times right now. Try again later, or choose another calendar in settings.';
+  }
 
   @override
   String get errorCityNotSupported =>
-      'Prayer times cannot be calculated for this city. At latitudes where the sun does not set below the horizon the times are undefined; please pick a nearby city.';
+      'No times are available for this city. On days when the sun does not rise or set the times are undefined; please pick a nearby city.';
 
   @override
   String errorGeneric(String message) {
@@ -181,7 +186,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarSourceSubtitle =>
-      'Times come from the calendar you pick. Switching calendars deletes the times downloaded from the previous one.';
+      'Times come from the calendar you pick. Fazilet Takvimi has its own city list; switching to or from it asks for the city again.';
 
   @override
   String sourceFull(int count) {

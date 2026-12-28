@@ -62,13 +62,15 @@
 
   "errorOffline": "İnternet bağlantısı yok. Kayıtlı vakitler gösteriliyor.",
   "errorNoData": "Bu gün için kayıtlı vakit yok. Bağlanıp indirin.",
-  "errorNotPublished": "Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.",
-  "errorCityNotSupported": "Bu şehir için vakitler hesaplanamıyor. Güneşin ufkun altına inmediği enlemlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.",
+  "errorNotPublished": "Takvim bu günlerin vakitlerini henüz yayınlamadı.",
+  "errorServer": "{name} sunucusu şu an vakit vermiyor. Biraz sonra yeniden deneyin ya da ayarlardan başka bir takvim seçin.",
+  "@errorServer": { "placeholders": { "name": { "type": "String" } } },
+  "errorCityNotSupported": "Bu şehir için vakitler alınamıyor. Güneşin doğmadığı ya da batmadığı günlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.",
   "errorGeneric": "Bir hata oldu: {message}",
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
 
   "calendarSourceTitle": "Takvim",
-  "calendarSourceSubtitle": "Vakitler seçtiğiniz takvimden alınır. Takvimi değiştirince öncekinin indirdiği vakitler silinir.",
+  "calendarSourceSubtitle": "Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.",
   "sourceFull": "{count} vakit · aylık indirme yapılabilir",
   "@sourceFull": { "placeholders": { "count": { "type": "int" } } },
   "sourceLimited": "{count} vakit · yalnızca dün, bugün ve yarın",

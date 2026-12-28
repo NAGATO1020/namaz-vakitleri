@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -26,6 +27,14 @@ object AlarmScheduler {
     /** Kullanıcı kalıcı bildirimi kaydırıp attığında sistem bunu gönderir. */
     const val ACTION_ONGOING_DISMISSED = "com.tunahan.namaz_vakitleri.ONGOING_DISMISSED"
 
+    /** Ön plana geçemeyen servisi yeniden dener. */
+    private const val ACTION_RESTORE = "com.tunahan.namaz_vakitleri.RESTORE"
+    private const val RESTORE_DELAY_MS = 5_000L
+    private const val RESTORE_GAP_MS = 10 * 60_000L
+
+    @Volatile
+    private var lastRestore = 0L
+
     private const val HEARTBEAT_MS = 15 * 60_000L
     private const val DOZE_GAP_MS = 10 * 60_000L
 
@@ -33,7 +42,8 @@ object AlarmScheduler {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
 
         val event = intentFor(context, ACTION_EVENT)
-        val next = PrayerSchedule(snapshot).nextEventAt(now)
+        val next = nextWake(PrayerSchedule(snapshot).nextEventAt(now), snapshot.dateAt(now)
+            .plusDays(1).atStartOfDay(snapshot.zone).toInstant().toEpochMilli())
         if (next == null) manager.cancel(event) else setExact(manager, next, event)
 
         val heartbeat = intentFor(context, ACTION_HEARTBEAT)
@@ -52,6 +62,23 @@ object AlarmScheduler {
         manager.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP, nextDailyRun(now), intentFor(context, ACTION_DAILY_REFRESH)
         )
+    }
+
+    /**
+     * Sıradaki olay ya da şehirde gece yarısı: günün tablosu ve hicrî târih o
+     * an değişir. Gece yarısından hemen sonra vakit varsa yalnızca vakitte
+     * uyanılır; Doze'da art arda iki alarm ikincisini geciktirirdi.
+     */
+    internal fun nextWake(event: Long?, midnight: Long): Long? =
+        if (event == null || event <= midnight + DOZE_GAP_MS) event else midnight
+
+    /** Servis yine geçemezse döngüye girmesin diye en çok 10 dakikada bir. */
+    fun scheduleRestore(context: Context) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastRestore != 0L && now - lastRestore < RESTORE_GAP_MS) return
+        lastRestore = now
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        setExact(manager, System.currentTimeMillis() + RESTORE_DELAY_MS, intentFor(context, ACTION_RESTORE))
     }
 
     /** 1.x sürümünün kurduğu alarmlar; güncellemeden sonra boşa uyandırmasın. */

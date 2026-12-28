@@ -21,11 +21,11 @@ enum CalendarSource {
     cityAsset: 'assets/fazilet_cities.tsv.gz',
   ),
 
-  /// Kendi takvimimiz — vakitler telefonda hesaplanır (1983 öncesi usûl).
+  /// Osmanlı Takvimi — vakitler telefonda hesaplanır (1983 öncesi usûl).
   /// Şehirleri Türkiye Takvimi'nin listesinden, koordinatı onun yanıtından alır.
   hesap(
     id: 'hesap',
-    displayName: 'Kendi Takvimimiz (19°)',
+    displayName: 'Osmanlı Takvimi',
     homepage: '',
     cityAsset: 'assets/cities.tsv.gz',
   );

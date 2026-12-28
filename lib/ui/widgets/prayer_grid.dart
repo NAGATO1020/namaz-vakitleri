@@ -161,7 +161,7 @@ class _PrayerRow extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: prayer.isInChronologicalChain
+          onTap: notificationsOn && prayer.isInChronologicalChain
               ? () => ref
                     .read(homeControllerProvider.notifier)
                     .toggleNotify(prayer)

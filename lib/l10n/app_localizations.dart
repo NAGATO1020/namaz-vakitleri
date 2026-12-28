@@ -383,13 +383,19 @@ abstract class AppLocalizations {
   /// No description provided for @errorNotPublished.
   ///
   /// In tr, this message translates to:
-  /// **'Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.'**
+  /// **'Takvim bu günlerin vakitlerini henüz yayınlamadı.'**
   String get errorNotPublished;
+
+  /// No description provided for @errorServer.
+  ///
+  /// In tr, this message translates to:
+  /// **'{name} sunucusu şu an vakit vermiyor. Biraz sonra yeniden deneyin ya da ayarlardan başka bir takvim seçin.'**
+  String errorServer(String name);
 
   /// No description provided for @errorCityNotSupported.
   ///
   /// In tr, this message translates to:
-  /// **'Bu şehir için vakitler hesaplanamıyor. Güneşin ufkun altına inmediği enlemlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.'**
+  /// **'Bu şehir için vakitler alınamıyor. Güneşin doğmadığı ya da batmadığı günlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.'**
   String get errorCityNotSupported;
 
   /// No description provided for @errorGeneric.
@@ -407,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSourceSubtitle.
   ///
   /// In tr, this message translates to:
-  /// **'Vakitler seçtiğiniz takvimden alınır. Takvimi değiştirince öncekinin indirdiği vakitler silinir.'**
+  /// **'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi\'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.'**
   String get calendarSourceSubtitle;
 
   /// No description provided for @sourceFull.

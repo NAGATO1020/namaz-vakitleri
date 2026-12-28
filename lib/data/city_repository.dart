@@ -66,28 +66,43 @@ class CityRepository {
 
   /// [query] ile eşleşen şehirleri döndürür.
   ///
-  /// Arama Türkçe karakterlere ve büyük/küçük harfe duyarsızdır: "istanbul",
-  /// "İSTANBUL" ve "ıstanbul" aynı sonucu verir. Adın başında eşleşenler
-  /// öne alınır.
+  /// Arama Türkçe karakterlere ve büyük/küçük harfe duyarsızdır. Birden çok
+  /// sözcük şehir, il ve ülke adında ayrı ayrı aranır ("istanbul turkiye").
+  /// Adı tam tutan şehir önce, adı öyle başlayanlar sonra gelir; eşitlikte
+  /// Türkiye ve il merkezi öne geçer.
   Future<List<City>> search(String query, {int limit = 60}) async {
     final index = await _load(_current);
     final q = normalizeForSearch(query.trim());
-    if (q.isEmpty) return const [];
+    final words = q.split(RegExp(r'[\s,\-]+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return const [];
 
-    final starts = <int>[];
-    final contains = <int>[];
+    final countries = [for (final c in index.countries) normalizeForSearch(c)];
+    final turkey = index.countries.indexOf('Türkiye');
+    final first = words.first;
+    final found = <(int, int)>[];
     for (var i = 0; i < index.normalized.length; i++) {
       final name = index.normalized[i];
-      if (name.startsWith(q)) {
-        starts.add(i);
-        if (starts.length >= limit) break;
-      } else if (contains.length < limit && name.contains(q)) {
-        contains.add(i);
+      final country = index.countryOf[i];
+      if (!words.every((w) => name.contains(w) || countries[country].contains(w))) {
+        continue;
       }
+      final dash = name.lastIndexOf('-');
+      final city = dash <= 0 ? name : name.substring(0, dash);
+      final province = dash <= 0 ? '' : name.substring(dash + 1);
+      var rank = city == q || city == first
+          ? 0
+          : name.startsWith(q)
+              ? 4
+              : name.startsWith(first)
+                  ? 8
+                  : 12;
+      if (country != turkey) rank += 2;
+      if (city != province) rank += 1;
+      found.add((rank, i));
     }
-
-    final picked = [...starts, ...contains].take(limit);
-    return [for (final i in picked) index.cityAt(i)];
+    found.sort((a, b) =>
+        a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return [for (final (_, i) in found.take(limit)) index.cityAt(i)];
   }
 }
 

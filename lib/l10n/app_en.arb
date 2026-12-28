@@ -62,13 +62,15 @@
 
   "errorOffline": "No internet connection. Showing saved times.",
   "errorNoData": "No saved times for this day. Connect and download.",
-  "errorNotPublished": "The calendar has not published times for this day yet. Try again later, or choose the other calendar in settings.",
-  "errorCityNotSupported": "Prayer times cannot be calculated for this city. At latitudes where the sun does not set below the horizon the times are undefined; please pick a nearby city.",
+  "errorNotPublished": "The calendar has not published times for these days yet.",
+  "errorServer": "The {name} server is not giving times right now. Try again later, or choose another calendar in settings.",
+  "@errorServer": { "placeholders": { "name": { "type": "String" } } },
+  "errorCityNotSupported": "No times are available for this city. On days when the sun does not rise or set the times are undefined; please pick a nearby city.",
   "errorGeneric": "Something went wrong: {message}",
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
 
   "calendarSourceTitle": "Calendar",
-  "calendarSourceSubtitle": "Times come from the calendar you pick. Switching calendars deletes the times downloaded from the previous one.",
+  "calendarSourceSubtitle": "Times come from the calendar you pick. Fazilet Takvimi has its own city list; switching to or from it asks for the city again.",
   "sourceFull": "{count} times · a month can be downloaded",
   "@sourceFull": { "placeholders": { "count": { "type": "int" } } },
   "sourceLimited": "{count} times · yesterday, today and tomorrow only",

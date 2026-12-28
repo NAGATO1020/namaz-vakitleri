@@ -150,4 +150,14 @@ class PrayerScheduleTest {
         assertEquals(828, PrayerSchedule.minutesOf("13:48"))
         for (bad in listOf("25:00", "1348", "", "-1:30")) assertNull(PrayerSchedule.minutesOf(bad))
     }
+
+    @Test
+    fun `gece yarisi da uyanilir, hemen ardindan vakit varsa yalniz vakitte`() {
+        val midnight = at("2026-08-12T00:00")
+        val minute = 60_000L
+        assertEquals(midnight, AlarmScheduler.nextWake(midnight + 28 * minute, midnight))
+        assertEquals(midnight + 5 * minute, AlarmScheduler.nextWake(midnight + 5 * minute, midnight))
+        assertEquals(midnight - minute, AlarmScheduler.nextWake(midnight - minute, midnight))
+        assertNull(AlarmScheduler.nextWake(null, midnight))
+    }
 }

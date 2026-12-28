@@ -80,7 +80,7 @@ class TurktakvimApi {
             utf8.decode(response.bodyBytes, allowMalformed: true));
       }
       if (response.statusCode != 200) {
-        throw TurktakvimNetworkException(
+        throw PrayerServerException(
             'Sunucu ${response.statusCode} döndü: $uri');
       }
       // Sunucu charset başlığı göndermiyor; yanıt UTF-8.

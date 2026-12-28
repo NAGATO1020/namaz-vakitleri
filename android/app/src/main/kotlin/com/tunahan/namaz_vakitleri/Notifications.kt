@@ -22,8 +22,17 @@ object Notifications {
     const val ID_ONGOING = 1001
     const val ID_UPDATE = 1002
 
-    /** Vakit bildirimlerinin id'si: 2000 + vakit indeksi. */
-    fun prayerNotificationId(prayerIndex: Int) = 2000 + prayerIndex
+    /** Son giren vaktin bildirimi; yenisi eskisinin yerini alır. */
+    const val ID_PRAYER = 2000
+
+    /**
+     * Grubu olmayan bildirimleri sistem tek başlık altında katlıyor; o zaman
+     * "vakit girdi" bildirimi geri sayımın üstünü örtüyordu. Ayrı gruplar
+     * ikisini de her zaman kendi satırında tutar.
+     */
+    const val GROUP_ONGOING = "kalici"
+    const val GROUP_PRAYER = "vakit"
+    const val GROUP_UPDATE = "guncelleme"
 
     fun ensureChannels(context: Context, english: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

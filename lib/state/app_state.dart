@@ -165,7 +165,10 @@ class HomeState {
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
-        candidates: settings.effectiveVisiblePrayers,
+        // Bütün vakitler gizliyse geri sayım, bildirimdeki gibi, farzlarla sürer.
+        candidates: settings.effectiveVisiblePrayers.any((p) => p.isInChronologicalChain)
+            ? settings.effectiveVisiblePrayers
+            : {for (final p in Prayer.values) if (p.isFard) p},
       );
 
   HomeState copyWith({
@@ -260,7 +263,10 @@ class HomeController extends StateNotifier<HomeState> {
     state = state.copyWith(settings: settings, deviceZone: deviceZone);
     _cities.source = settings.source;
     // Gece yarısı geçince (uygulama açıkken bile) gün değişsin.
-    _dayTimer = Timer.periodic(const Duration(seconds: 20), (_) => checkDay());
+    _dayTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(checkDay());
+      _retryAfterError();
+    });
 
     await _repository.storeMissing(await WidgetBridge.readDays(settings));
     if (!mounted) return;
@@ -294,11 +300,33 @@ class HomeController extends StateNotifier<HomeState> {
     await checkDay();
     final last = _lastRefresh;
     final now = DateTime.now();
-    if (last == null || now.isBefore(last) || now.difference(last) > _staleAfter) {
+    if (state.today == null ||
+        state.error != null ||
+        last == null ||
+        now.isBefore(last) || now.difference(last) > _staleAfter) {
       await refresh();
     } else {
       await ServiceBridge.syncSchedule();
     }
+  }
+
+  int _failures = 0;
+  DateTime _nextRetry = DateTime(0);
+
+  /// Uygulama açıkken bağlantı gelince ekran kendiliğinden düzelsin. Aralık
+  /// her başarısızlıkta uzar (20 sn … 10 dk).
+  void _retryAfterError() {
+    final error = state.error;
+    if (!mounted || state.loading || error is! PrayerNetworkException) {
+      _failures = 0;
+      return;
+    }
+    final now = DateTime.now();
+    if (now.isBefore(_nextRetry)) return;
+    _failures++;
+    _nextRetry =
+        now.add(Duration(seconds: (20 << _failures.clamp(0, 5)).clamp(20, 600)));
+    unawaited(refresh());
   }
 
   Future<void> _loadDays() async {

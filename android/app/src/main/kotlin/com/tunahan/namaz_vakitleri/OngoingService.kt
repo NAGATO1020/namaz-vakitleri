@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -47,8 +49,18 @@ class OngoingService : Service() {
             // Android 12+ bazı durumlarda (ör. sistemin servisi kendiliğinden
             // yeniden başlatması) ön plana geçişe izin vermiyor. Bildirim yine
             // de görünsün; servis olmadan eskisi gibi çalışır.
-            Notifications.post(this, Notifications.ID_ONGOING, notification)
+            //
+            // Sistem, kapanan servisin kimliğini taşıyan bildirimi de siliyor;
+            // bu yüzden servis kapandıktan sonra basılır. Birkaç saniye sonraki
+            // tam zamanlı alarm da servisi izinli bir yoldan geri getirir.
             stopSelf()
+            val app = applicationContext
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!isRunning) OngoingNotification.build(app)?.let {
+                    Notifications.post(app, Notifications.ID_ONGOING, it)
+                }
+            }, REPOST_DELAY_MS)
+            AlarmScheduler.scheduleRestore(app)
             return START_NOT_STICKY
         }
 
@@ -91,6 +103,8 @@ class OngoingService : Service() {
     }
 
     companion object {
+        private const val REPOST_DELAY_MS = 1_500L
+
         /** Servis ön planda ve bildirimi taşıyor. Süreç ölünce kendiliğinden sıfırlanır. */
         @Volatile
         var isRunning = false

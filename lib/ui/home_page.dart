@@ -172,7 +172,10 @@ class _Body extends ConsumerWidget {
       children: [
         const UpdateCard(),
         const PermissionCards(margin: EdgeInsets.only(bottom: 10)),
-        if (state.error != null && state.usingCache) ...[
+        if (state.onReserve) ...[
+          _OfflineBanner(message: l10n.reserveToday, calm: true),
+          const SizedBox(height: 12),
+        ] else if (state.error != null && state.usingCache) ...[
           _OfflineBanner(
               message: state.error is PrayerServerException
                   ? l10n.errorServer(state.settings.source.displayName)
@@ -180,7 +183,7 @@ class _Body extends ConsumerWidget {
           const SizedBox(height: 12),
         ],
         if (today.computed &&
-            state.settings.source != CalendarSource.hesap) ...[
+            state.settings.source == CalendarSource.turktakvim) ...[
           Text(
             l10n.computedToday,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -251,28 +254,34 @@ class _QiblaNote extends ConsumerWidget {
 }
 
 class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner({required this.message});
+  const _OfflineBanner({required this.message, this.calm = false});
 
   final String message;
+
+  /// Bilgi; hata değil.
+  final bool calm;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final foreground =
+        calm ? scheme.onSecondaryContainer : scheme.onErrorContainer;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.errorContainer,
+        color: calm ? scheme.secondaryContainer : scheme.errorContainer,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_outlined,
-              size: 18, color: theme.colorScheme.onErrorContainer),
+          Icon(calm ? Icons.swap_horiz : Icons.cloud_off_outlined,
+              size: 18, color: foreground),
           const SizedBox(width: 10),
           Expanded(
             child: Text(message,
                 style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onErrorContainer)),
+                    ?.copyWith(color: foreground)),
           ),
         ],
       ),
@@ -287,8 +296,11 @@ class _SourceNote extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final settings = ref.watch(homeControllerProvider.select((s) => s.settings));
+    final shown = ref.watch(homeControllerProvider.select((s) => s.onReserve))
+        ? CalendarSource.hesap
+        : settings.source;
     return Text(
-      '${settings.cityDisplayName}\n${settings.source.displayName}',
+      '${settings.cityDisplayName}\n${shown.displayName}',
       textAlign: TextAlign.center,
       style: theme.textTheme.bodySmall
           ?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5),

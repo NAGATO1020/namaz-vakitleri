@@ -21,13 +21,18 @@ class UpdateService {
     return raw == null ? null : AppRelease(raw);
   }
 
-  /// [onFailed], indirme bittikten sonra Android kurulumu reddederse çağrılır.
+  Future<bool> canInstall() => ServiceBridge.canInstallPackages();
+
+  /// [onFailed], indirme bittikten sonra Android kurulumu reddederse sebebiyle çağrılır;
+  /// kullanıcı onay ekranında vazgeçtiyse sebep [cancelled] olur.
   Future<void> install(
     AppRelease release,
     void Function(double) onProgress,
-    void Function() onFailed,
+    void Function(String reason) onFailed,
   ) =>
       ServiceBridge.installUpdate(release._raw, onProgress, onFailed);
+
+  static const cancelled = 'cancelled';
 
   static Future<String> currentVersion() async =>
       (await PackageInfo.fromPlatform()).version;

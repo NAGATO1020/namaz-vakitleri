@@ -1,9 +1,11 @@
-# Namaz Vakitleri
+# Muvakkit
 
-Namaz vakitleri uygulaması. Vakitlerin tamamı seçilen takvimden alınır;
-uygulama hiçbir vakti kendisi hesaplamaz.
+Namaz vakitleri uygulaması (2.2.0'a kadar adı "Namaz Vakitleri" idi; paket adı
+ve depo aynı kaldı). Vakitler seçilen takvimden alınır; alınamayan günleri
+uygulama hesaplar.
 
-İki takvim kaynağı var, ayarlardan seçilir:
+Üç takvim var, ayarlardan seçilir: ikisi internetten gelir, Osmanlı Takvimi
+telefonda hesaplanır.
 
 | | Türkiye Takvimi | Fazilet Takvimi |
 |---|---|---|
@@ -14,8 +16,8 @@ uygulama hiçbir vakti kendisi hesaplamaz.
 | Mübârek günler | ✔ | ✘ |
 | Şehir sayısı | 122.314 | 6.470 |
 
-Takvim değiştirilince öncekinin indirdiği vakitler silinir ve şehir yeniden
-seçilir — iki kaynağın şehir kimlikleri ve hesap usûlleri farklıdır.
+Türkiye Takvimi ile Fazilet arasında geçilince önceki vakitler silinir ve şehir
+yeniden seçilir — iki kaynağın şehir kimlikleri ve hesap usûlleri farklıdır.
 
 ## Ne yapıyor
 
@@ -64,6 +66,11 @@ Güneşin konumu NASA/JPL Horizons'ın günlük tablosudur (2026–2049,
 kendi hesabından en çok 0,1 saniye ayrılır. 2050'den sonra formül kullanılır.
 
 ### Fazilet Takvimi
+
+**Yedek:** Fazilet'in vermediği günler Osmanlı Takvimi'yle dolar ve bir yıllığı
+bildirime de yazılır. Fazilet koordinat vermediği için şehrin yeri, inen
+vakitlerden bulunur (`PrayerCalculator.locate`); bunun için bir kez bağlanmış
+olmak gerekir. Aynı yer sayesinde Osmanlı Takvimi'ne geçince şehir korunur.
 
 Site 2026 sonunda yenilendi; eski `api/cms` uçları vakit vermiyor. Vakitler
 herkese açık şehir sayfalarından okunur:

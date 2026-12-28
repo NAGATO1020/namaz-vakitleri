@@ -1,7 +1,7 @@
 {
   "@@locale": "tr",
 
-  "appTitle": "Namaz Vakitleri",
+  "appTitle": "Muvakkit",
 
   "nextPrayer": "Sıradaki vakit",
   "remainingTime": "Kalan süre",
@@ -70,7 +70,7 @@
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
 
   "calendarSourceTitle": "Takvim",
-  "calendarSourceSubtitle": "Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.",
+  "calendarSourceSubtitle": "Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi vakit vermezse Osmanlı Takvimi kendiliğinden devralır. Türkiye Takvimi ile Fazilet arasında geçerken şehir yeniden seçilir.",
   "sourceFull": "{count} vakit · aylık indirme yapılabilir",
   "@sourceFull": { "placeholders": { "count": { "type": "int" } } },
   "sourceLimited": "{count} vakit · yalnızca dün, bugün ve yarın",
@@ -92,7 +92,7 @@
   "updateDownloading": "İndiriliyor…",
   "updateDownloadingPercent": "İndiriliyor… %{percent}",
   "@updateDownloadingPercent": { "placeholders": { "percent": { "type": "int" } } },
-  "updateFailed": "Güncelleme indirilemedi",
+  "updateFailed": "Güncelleme kurulamadı",
   "updateCurrentVersion": "Kurulu sürüm {version}",
   "@updateCurrentVersion": { "placeholders": { "version": { "type": "String" } } },
   "updateCheck": "Güncellemeleri denetle",
@@ -123,7 +123,7 @@
   "updateCheckFailed": "Güncelleme denetlenemedi",
   "reliabilityTitle": "Bildirimlerin kapanmaması için",
   "autostartTitle": "Otomatik başlatma",
-  "autostartSubtitle": "Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.",
+  "autostartSubtitle": "Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Muvakkit için izin verin.",
   "diagnosticsTitle": "Tanılama",
   "diagnosticsSubtitle": "İzinler ve uygulamanın son kapanma nedenleri",
   "diagnosticsCopy": "Kopyala",
@@ -147,5 +147,9 @@
   "remainingUntil": "{name} vaktine kalan",
   "@remainingUntil": { "placeholders": { "name": { "type": "String" } } },
   "nowTag": "{name} (şu an)",
-  "@nowTag": { "placeholders": { "name": { "type": "String" } } }
+  "@nowTag": { "placeholders": { "name": { "type": "String" } } },
+  "reserveToday": "Fazilet Takvimi'nden bugünün vakitleri alınamadı. Yerine Osmanlı Takvimi gösteriliyor; Fazilet yeniden gelince kendiliğinden ona döner.",
+  "reserveMonth": "* Fazilet'in vermediği günler Osmanlı Takvimi'yle gösteriliyor.",
+  "withReserve": "{name} · yedek: {reserve}",
+  "@withReserve": { "placeholders": { "name": { "type": "String" }, "reserve": { "type": "String" } } }
 }

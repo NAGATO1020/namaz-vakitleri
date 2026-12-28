@@ -9,6 +9,7 @@ import 'package:namaz_vakitleri/data/models/prayer_day.dart';
 import 'package:namaz_vakitleri/data/prayer_repository.dart';
 import 'package:namaz_vakitleri/data/sources/prayer_source.dart';
 import 'package:namaz_vakitleri/domain/city_zone.dart';
+import 'package:namaz_vakitleri/domain/prayer_calculator.dart';
 import 'package:namaz_vakitleri/state/app_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -143,5 +144,85 @@ void main() {
     await controller.setCity(const City(
         id: 1, name: 'New York-New York', country: 'Amerika Birleşik Devletleri'));
     expect(controller.state.zone.name, 'America/New_York');
+  });
+
+  group('Fazilet yedeği', () {
+    const fribourg = City(id: 223, name: 'Fribourg', country: 'İsviçre');
+    final zone = CityZone.locate('Europe/Zurich')!;
+
+    Future<PrayerDay> connectOnce() async {
+      await controller.setSource(CalendarSource.fazilet);
+      final date = CityZone.dateIn(zone, DateTime.now());
+      final own = PrayerCalculator.ottoman(
+              latitude: 46.8, longitude: 7.15, zone: zone)
+          .day(fribourg.id, date);
+      final day = PrayerDay(
+        cityId: fribourg.id,
+        date: date,
+        times: [
+          for (final p in Prayer.values)
+            CalendarSource.fazilet.supportedPrayers.contains(p)
+                ? own.timeOf(p)
+                : null,
+        ],
+        hijriDate: '19 RECEB 1448',
+      );
+      repository.stored['${fribourg.id} ${PrayerDay.dateKey(date)}'] = day;
+      repository.answer = PrayerFetchResult(
+        day: day,
+        cityName: '',
+        region: '',
+        latitude: 0,
+        longitude: 0,
+        cityLocalNow: null,
+        zoneName: 'Europe/Zurich',
+      );
+      await controller.setCity(fribourg);
+      return day;
+    }
+
+    test('bir kez bağlanınca Fazilet kesilse de vakit sürer', () async {
+      final official = await connectOnce();
+      expect(identical(controller.state.today, official), isTrue);
+      expect(controller.state.onReserve, isFalse);
+      expect(controller.state.settings.cityLatitude, closeTo(46.8, 0.35));
+      // Yarın Fazilet'ten gelmedi; şimdiden yedekten dolu.
+      expect(controller.state.tomorrow!.computed, isTrue);
+
+      repository.stored.clear();
+      repository.failure = PrayerServerException('vakit yok');
+      await controller.refresh();
+      expect(controller.state.onReserve, isTrue);
+      expect(controller.state.nextPrayer(), isNotNull);
+
+      // Fazilet düzelince kendiliğinden ona döner.
+      repository.failure = null;
+      repository.stored['223 ${PrayerDay.dateKey(official.date)}'] = official;
+      await controller.refresh();
+      expect(controller.state.onReserve, isFalse);
+      expect(identical(controller.state.today, official), isTrue);
+    });
+
+    test('internetsiz Osmanlı Takvimi\'ne geçilir, şehir korunur', () async {
+      final official = await connectOnce();
+      repository.failure = PrayerNetworkException('ağ yok');
+      await controller.setSource(CalendarSource.hesap);
+      final state = controller.state;
+      expect(state.error, isNull);
+      expect(state.settings.cityId, fribourg.id);
+      expect(state.settings.cityName, 'Fribourg');
+      expect(state.today!.timeOf(Prayer.gunes), isNotNull);
+      expect(state.today!.computed, isTrue);
+
+      await controller.setSource(CalendarSource.fazilet);
+      expect(controller.state.settings.cityId, fribourg.id);
+      expect(identical(controller.state.today, official), isTrue);
+
+      // Türkiye Takvimi'nin kimlikleri başka: şehir yeniden seçilir.
+      await controller.setSource(CalendarSource.hesap);
+      await controller.setSource(CalendarSource.turktakvim);
+      expect(controller.state.settings.cityId, 0);
+      expect(controller.state.settings.faziletCity, isFalse);
+    });
   });
 }

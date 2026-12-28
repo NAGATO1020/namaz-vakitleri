@@ -143,6 +143,77 @@ void main() {
     expect(compared, 227);
   });
 
+  test('şehrin yeri üç günlük Fazilet vaktinden bulunur', () {
+    int minutes(String t) =>
+        int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+    for (final (zone, lat, lon) in const [
+      ('Europe/Zurich', 46.8, 7.15),
+      ('Europe/Istanbul', 41.0, 29.0),
+      ('Asia/Riyadh', 21.4, 39.8),
+      ('America/New_York', 40.7, -74.0),
+      ('America/Bogota', 4.6, -74.1),
+      ('Australia/Sydney', -33.9, 151.2),
+      ('Pacific/Auckland', -36.8, 174.8),
+      ('Europe/Berlin', 52.5, 13.4),
+      ('Europe/Oslo', 59.9, 10.7),
+    ]) {
+      final at = CityZone.locate(zone)!;
+      final real = PrayerCalculator.ottoman(
+          latitude: lat, longitude: lon, zone: at);
+      for (var month = 1; month <= 12; month++) {
+        final place = PrayerCalculator.locate(zone: at, official: [
+          for (var d = 20; d < 23; d++) real.day(1, DateTime(2026, month, d)),
+        ]);
+        expect(place, isNotNull, reason: '$zone $month');
+        final found = PrayerCalculator.ottoman(
+            latitude: place!.$1, longitude: place.$2, zone: at);
+        // Yedek önce gelecek iki ayda gerekir.
+        for (var d = 0; d < 60; d += 5) {
+          final a = real.day(1, DateTime(2026, month, 22 + d));
+          final b = found.day(1, DateTime(2026, month, 22 + d));
+          for (final p in const [Prayer.gunes, Prayer.ogle, Prayer.ikindi, Prayer.aksam]) {
+            expect((minutes(a.timeOf(p)!) - minutes(b.timeOf(p)!)).abs(),
+                lessThanOrEqualTo(2),
+                reason: '$zone ay $month +$d ${p.name} $place');
+          }
+        }
+      }
+    }
+  });
+
+  test('gerçek Fazilet günlerinden Fribourg bulunur', () {
+    final zone = CityZone.locate('Europe/Zurich')!;
+    const order = [
+      Prayer.imsak, Prayer.sabah, Prayer.gunes, Prayer.israk, Prayer.ogle,
+      Prayer.ikindi, Prayer.asriSani, Prayer.aksam, Prayer.yatsi,
+    ];
+    final days = [
+      for (final line in File('test/fixtures/fazilet_fribourg.txt').readAsLinesSync())
+        if (line.isNotEmpty && !line.startsWith('#'))
+          if (line.split(' ') case final parts)
+            PrayerDay(
+              cityId: 1,
+              date: DateTime.parse(parts.first),
+              hijriDate: '',
+              times: [
+                for (final p in Prayer.values)
+                  if (order.indexOf(p) case final i when i >= 0 && parts[i + 1] != '-')
+                    parts[i + 1]
+                  else
+                    null,
+              ],
+            ),
+    ];
+    for (final sample in [days, for (final d in days) [d]]) {
+      final (lat, lon) =
+          PrayerCalculator.locate(zone: zone, official: sample)!;
+      expect(lat, closeTo(46.8, 0.35), reason: '${sample.first.date}');
+      expect(lon, closeTo(7.15, 0.2), reason: '${sample.first.date}');
+    }
+    // Başka dilimin vakitleri uydurma bir yer vermez.
+    expect(PrayerCalculator.locate(zone: zone, official: const []), isNull);
+  });
+
   test('NASA tablosunun her satırı bağımsız formülle uyuşur', () {
     expect(sunEquation, hasLength(sunDeclination.length));
     for (var i = 0; i < sunDeclination.length; i++) {
@@ -227,8 +298,12 @@ void main() {
       expect(day.hijriDate, official.hijriDate);
     });
 
-    test('Fazilet hesapla doldurulmaz', () {
-      expect(home(CalendarSource.fazilet).complete([], official.date, 3), isEmpty);
+    test('Fazilet: verdiği gün aynen kalır, eksiği Osmanlı Takvimi doldurur', () {
+      final days =
+          home(CalendarSource.fazilet).complete([official], official.date, 3);
+      expect(identical(days.first, official), isTrue);
+      expect(days[1].times,
+          home(CalendarSource.hesap).complete([], days[1].date, 1).single.times);
     });
   });
 }

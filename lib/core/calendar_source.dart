@@ -68,9 +68,6 @@ enum CalendarSource {
   /// indirme" yapılamaz, uygulama her açılışta üç günü tazeler.
   bool get supportsArbitraryDate => this != CalendarSource.fazilet;
 
-  /// Aynı şehir kimliklerini kullanan kaynaklar arasında şehir korunur.
-  bool sharesCitiesWith(CalendarSource other) => cityAsset == other.cityAsset;
-
   /// Mübârek günler yalnızca turktakvim'de var; Fazilet böyle bir liste
   /// yayınlamıyor. Kaynak Fazilet olsa da mübârek günleri turktakvim'den
   /// göstermek karışıklık yaratacağı için gizleniyor.

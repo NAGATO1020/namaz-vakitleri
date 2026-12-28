@@ -248,7 +248,7 @@ object OngoingNotification {
             views.setTextViewText(R.id.countdown_label, if (english) "Time left" else "Kalan süre")
             views.setTextViewText(R.id.next_name, "$nextName ${next.time}")
             views.setTextViewText(R.id.city, snapshot.cityDisplay)
-            views.setTextViewText(R.id.hijri, schedule.today()?.hijri.orEmpty())
+            views.setTextViewText(R.id.hijri, footerNote(snapshot, schedule.today()))
             fillTimesTable(context, views, snapshot, schedule, next, current)
         } else {
             views.setTextViewText(R.id.remaining_label, remainingLabel(nextName, snapshot.english))
@@ -259,6 +259,11 @@ object OngoingNotification {
 
         return views
     }
+
+    /** Hicrî târih; Fazilet bugünü vermediyse vakitlerin asıl kaynağı. */
+    internal fun footerNote(snapshot: PrayerStore.Snapshot, today: PrayerStore.Day?): String =
+        if (snapshot.sourceId == "fazilet" && today?.computed == true) "Osmanlı Takvimi"
+        else today?.hijri.orEmpty()
 
     /** "Akşam vaktine kalan"; adı zaten "… Vakti" olan vakitte sözcük yinelenmez. */
     internal fun remainingLabel(name: String, english: Boolean): String =

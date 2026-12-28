@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Prayer Times';
+  String get appTitle => 'Muvakkit';
 
   @override
   String get nextPrayer => 'Next prayer';
@@ -186,7 +186,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarSourceSubtitle =>
-      'Times come from the calendar you pick. Fazilet Takvimi has its own city list; switching to or from it asks for the city again.';
+      'Times come from the calendar you pick. If Fazilet Takvimi gives no times, Osmanlı Takvimi takes over by itself. Switching between Türkiye Takvimi and Fazilet asks for the city again.';
 
   @override
   String sourceFull(int count) {
@@ -247,7 +247,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get updateFailed => 'Could not download the update';
+  String get updateFailed => 'The update could not be installed';
 
   @override
   String updateCurrentVersion(String version) {
@@ -321,7 +321,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autostartSubtitle =>
-      'Some phones close the app and remove the notification. Allow Namaz Vakitleri on the screen that opens.';
+      'Some phones close the app and remove the notification. Allow Muvakkit on the screen that opens.';
 
   @override
   String get diagnosticsTitle => 'Diagnostics';
@@ -394,5 +394,18 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String nowTag(String name) {
     return '$name (now)';
+  }
+
+  @override
+  String get reserveToday =>
+      'Today\'s times could not be fetched from Fazilet Takvimi. Osmanlı Takvimi is shown instead; it switches back by itself when Fazilet returns.';
+
+  @override
+  String get reserveMonth =>
+      '* Days Fazilet does not provide are shown from Osmanlı Takvimi.';
+
+  @override
+  String withReserve(String name, String reserve) {
+    return '$name · backup: $reserve';
   }
 }

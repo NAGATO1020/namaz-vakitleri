@@ -98,6 +98,96 @@ class PrayerCalculator {
     return middle >= 4 && middle <= 25 ? middle : null;
   }
 
+  /// Şehrin yerini Fazilet Takvimi'nin vakitlerinden bulur; uymuyorsa `null`.
+  ///
+  /// Fazilet koordinat vermez. Öğle boylamı, gün uzunluğu ve gölge enlemi
+  /// belirler. Üç günlük veriyle Fribourg 0,1° içinde bulunuyor.
+  static (double, double)? locate({
+    required tz.Location zone,
+    required List<PrayerDay> official,
+  }) {
+    // Yılın değişik günleri yeri daha iyi belirler; altısı yeter.
+    const most = 6;
+    final days = official.length <= most
+        ? official
+        : [
+            for (var i = 0; i < most; i++)
+              official[i * (official.length - 1) ~/ (most - 1)],
+          ];
+    const solar = [Prayer.gunes, Prayer.ogle, Prayer.ikindi, Prayer.aksam];
+    const twilight = [Prayer.imsak, Prayer.sabah, Prayer.yatsi];
+
+    /// Vakit başına fark (dakika); hesaplanamayan vakit `null`.
+    List<double?> errors(double lat, double lon, List<Prayer> prayers) {
+      final calculator = PrayerCalculator.ottoman(
+          latitude: lat, longitude: lon, zone: zone);
+      return [
+        for (final day in days)
+          if (calculator.instants(day.date) case final at)
+            for (final p in prayers)
+              if ((day.instantOf(p, zone), at[p.index])
+                  case (final real?, final t?))
+                t.difference(real).inSeconds / 60
+              else
+                null,
+      ];
+    }
+
+    double solarCost(double lat, double lon) => errors(lat, lon, solar)
+        .fold(0, (sum, e) => sum + (e == null ? 10000 : e * e));
+
+    // Yazın kuzeyde imsâk ve yatsı takdirîdir; tutmayan vakit sınırlı sayılır.
+    double fullCost(double lat, double lon) {
+      final all = errors(lat, lon, const [...solar, ...twilight]);
+      var sum = 0.0;
+      for (final (i, e) in all.indexed) {
+        final isSolar = i % (solar.length + twilight.length) < solar.length;
+        sum += isSolar
+            ? (e == null ? 10000 : e * e)
+            : (e == null ? 64 : math.min(e * e, 64));
+      }
+      return sum;
+    }
+
+    // Öğle, boylamın her derecesinde dört dakika kayar. Gün değiştirme
+    // çizgisinin yanında bir gün kayabilir; ortalama alınmaz (Yeni Zelanda).
+    final noon = errors(0, 0, const [Prayer.ogle]).nonNulls.firstOrNull;
+    if (noon == null) return null;
+    final startLon = (noon / 4 + 180) % 360 - 180;
+
+    (double, double, double) descend(double lat, double lon) {
+      var best = fullCost(lat, lon);
+      for (var step = 2.0; step > 0.01; step /= 2) {
+        for (var moved = true; moved;) {
+          moved = false;
+          for (final (a, o) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)]) {
+            if ((lat + a).abs() > 75 || (lon + o).abs() > 180) continue;
+            final c = fullCost(lat + a, lon + o);
+            if (c < best) {
+              best = c;
+              lat += a;
+              lon += o;
+              moved = true;
+            }
+          }
+        }
+      }
+      return (lat, lon, best);
+    }
+
+    // Ekinoksta uzak enlemler aynı gündüz vakitlerini verebilir (−25° ile −37°);
+    // ayıran imsâk ve yatsıdır. En iyi birkaç başlangıç bütün vakitlerle denenir.
+    final starts = [
+      for (var lat = -64.0; lat <= 64; lat += 8) (lat, solarCost(lat, startLon)),
+    ]..sort((a, b) => a.$2.compareTo(b.$2));
+    final (lat, lon, _) = [
+      for (final (start, _) in starts.take(4)) descend(start, startLon),
+    ].reduce((a, b) => a.$3 <= b.$3 ? a : b);
+
+    final fits = errors(lat, lon, solar).every((e) => e != null && e.abs() <= 3);
+    return fits ? (lat, lon) : null;
+  }
+
   PrayerDay day(int cityId, DateTime date) {
     final raw = instants(date);
     return PrayerDay(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/update_service.dart';
@@ -33,6 +34,10 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
   bool _dismissed = false;
   bool _awaitingPermission = false;
 
+  /// Kaçıncı kurulum denemesi; eski denemenin geç gelen sonucu sayılmaz.
+  int _attempt = 0;
+  String _reason = '';
+
   @override
   void initState() {
     super.initState();
@@ -63,7 +68,7 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
   }
 
   Future<void> _resumeAfterPermission() async {
-    if (await ServiceBridge.canInstallPackages()) await _update();
+    if (await ref.read(updateServiceProvider).canInstall()) await _update();
   }
 
   Future<void> _check() async {
@@ -75,16 +80,35 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
     }
   }
 
-  Future<void> _update() async {
+  /// Deneme başarısız. Bazı telefonlar ilk kurulumu reddedip ikincisini kabul
+  /// ediyor; bu yüzden bir kez kendiliğinden yinelenir.
+  void _failed(int attempt, String reason, {required bool retried}) {
+    if (!mounted || attempt != _attempt) return;
+    _attempt++;
+    debugPrint('Güncelleme kurulamadı: $reason');
+    if (reason == UpdateService.cancelled) {
+      setState(() => _stage = _Stage.idle);
+      return;
+    }
+    setState(() {
+      _stage = _Stage.failed;
+      _reason = reason;
+    });
+    if (!retried) _update(retried: true);
+  }
+
+  Future<void> _update({bool retried = false}) async {
     final release = _release;
     if (release == null || _stage == _Stage.downloading) return;
 
-    if (!await ServiceBridge.canInstallPackages()) {
+    if (!await ref.read(updateServiceProvider).canInstall()) {
       _awaitingPermission = true;
       await ServiceBridge.openInstallPermissionSettings();
       return;
     }
 
+    if (!mounted) return;
+    final attempt = ++_attempt;
     setState(() {
       _stage = _Stage.downloading;
       _progress = null;
@@ -92,18 +116,18 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
 
     try {
       await ref.read(updateServiceProvider).install(release, (fraction) {
-        if (!mounted) return;
+        if (!mounted || attempt != _attempt) return;
         setState(() {
           _progress = fraction;
           if (fraction >= 0.999) _stage = _Stage.installing;
         });
-      }, () {
-        if (mounted) setState(() => _stage = _Stage.failed);
-      });
-      if (mounted) setState(() => _stage = _Stage.installing);
+      }, (reason) => _failed(attempt, reason, retried: retried));
+      if (mounted && attempt == _attempt) {
+        setState(() => _stage = _Stage.installing);
+      }
     } catch (e) {
-      debugPrint('Güncelleme indirilemedi: $e');
-      if (mounted) setState(() => _stage = _Stage.failed);
+      _failed(attempt, e is PlatformException ? '${e.message}' : '$e',
+          retried: retried);
     }
   }
 
@@ -195,7 +219,9 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
                 if (_stage == _Stage.failed)
                   Expanded(
                     child: Text(
-                      l10n.updateFailed,
+                      '${l10n.updateFailed}\n$_reason',
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.error,
                       ),
@@ -204,7 +230,7 @@ class _UpdateCardState extends ConsumerState<UpdateCard>
                 else
                   const Spacer(),
                 FilledButton(
-                  onPressed: _update,
+                  onPressed: () => _update(),
                   child: Text(
                     _stage == _Stage.failed ? l10n.retry : l10n.updateNow,
                   ),

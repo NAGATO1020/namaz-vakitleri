@@ -16,6 +16,7 @@ class AppSettings {
     this.cityLatitude,
     this.cityLongitude,
     this.cityTemkin,
+    this.faziletCity = false,
     this.themeMode = ThemeMode.system,
     this.languageCode,
     this.visiblePrayers = const {},
@@ -48,6 +49,10 @@ class AppSettings {
   /// Resmî vakitlerden ölçülen temkin (dakika); ölçülmediyse boş.
   final double? cityTemkin;
 
+  /// [cityId] Fazilet'in listesinden mi. Oradan Osmanlı Takvimi'ne geçince
+  /// şehir korunur; yeri bellidir, sunucuya sorulacak bir şey yoktur.
+  final bool faziletCity;
+
   final ThemeMode themeMode;
 
   /// `null` → cihazın dili. Aksi hâlde 'tr' veya 'en'.
@@ -71,6 +76,14 @@ class AppSettings {
       cityRegion.isEmpty || cityRegion == cityName
           ? cityName
           : '$cityName - $cityRegion';
+
+  bool get hasPlace => cityLatitude != null && cityLongitude != null;
+
+  /// [target] takvimine geçince şehir aynı kalabilir mi.
+  bool keepsCity(CalendarSource target) => faziletCity
+      ? target == CalendarSource.fazilet ||
+          target == CalendarSource.hesap && hasPlace
+      : target != CalendarSource.fazilet;
 
   /// İlk kurulumda kullanılan varsayılanlar: ekran görüntüsündeki işâretli
   /// vakitler görünür, bildirim beş farz vakit için açık.
@@ -106,6 +119,7 @@ class AppSettings {
     double? cityLatitude,
     double? cityLongitude,
     double? cityTemkin,
+    bool? faziletCity,
     bool clearPlace = false,
     ThemeMode? themeMode,
     String? languageCode,
@@ -127,6 +141,7 @@ class AppSettings {
         cityLongitude:
             clearPlace ? null : (cityLongitude ?? this.cityLongitude),
         cityTemkin: clearPlace ? null : (cityTemkin ?? this.cityTemkin),
+        faziletCity: faziletCity ?? this.faziletCity,
         themeMode: themeMode ?? this.themeMode,
         languageCode: clearLanguage ? null : (languageCode ?? this.languageCode),
         visiblePrayers: visiblePrayers ?? this.visiblePrayers,
@@ -148,6 +163,7 @@ class AppSettings {
   static const _kCityLatitude = 'city_latitude';
   static const _kCityLongitude = 'city_longitude';
   static const _kCityTemkin = 'city_temkin';
+  static const _kFaziletCity = 'fazilet_city';
   static const _kThemeMode = 'theme_mode';
   static const _kLanguage = 'language_code';
   static const _kVisible = 'visible_prayers';
@@ -168,6 +184,7 @@ class AppSettings {
       _kCityLatitude: '${cityLatitude ?? ''}',
       _kCityLongitude: '${cityLongitude ?? ''}',
       _kCityTemkin: '${cityTemkin ?? ''}',
+      _kFaziletCity: faziletCity,
       _kThemeMode: themeMode.name,
       _kVisible: _encode(visiblePrayers),
       _kNotify: _encode(notifyPrayers),
@@ -193,6 +210,9 @@ class AppSettings {
       cityLatitude: double.tryParse(prefs[_kCityLatitude] as String? ?? ''),
       cityLongitude: double.tryParse(prefs[_kCityLongitude] as String? ?? ''),
       cityTemkin: double.tryParse(prefs[_kCityTemkin] as String? ?? ''),
+      faziletCity: prefs[_kFaziletCity] as bool? ??
+          CalendarSource.fromId(prefs[_kSource] as String?) ==
+              CalendarSource.fazilet,
       themeMode: ThemeMode.values.firstWhere(
         (m) => m.name == prefs[_kThemeMode],
         orElse: () => ThemeMode.system,

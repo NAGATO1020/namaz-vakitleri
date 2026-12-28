@@ -75,11 +75,11 @@ class ServiceBridge {
   static Future<void> installUpdate(
     Map<String, String> release,
     void Function(double fraction) onProgress,
-    void Function() onFailed,
+    void Function(String reason) onFailed,
   ) async {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'updateProgress') onProgress(call.arguments as double);
-      if (call.method == 'updateFailed') onFailed();
+      if (call.method == 'updateFailed') onFailed('${call.arguments}');
     });
     await _channel.invokeMethod<void>('installUpdate', release);
   }

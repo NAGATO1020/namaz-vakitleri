@@ -25,6 +25,14 @@ class OngoingContentTest {
         assertSame(OngoingContent.Stale, OngoingContent.decide(snapshot(), at("2026-08-14T09:00")))
 
     @Test
+    fun `yedekten gelen gunde takvimin adi yazilir`() {
+        val fazilet = snapshot(sourceId = "fazilet")
+        assertEquals("28 SAFER 1448", OngoingNotification.footerNote(fazilet, day("2026-08-11")))
+        assertEquals("Osmanlı Takvimi",
+            OngoingNotification.footerNote(fazilet, day("2026-08-11").copy(computed = true)))
+    }
+
+    @Test
     fun `her saat kendi vaktinin yaninda yazilir`() {
         assertEquals("Akşam 16:57 · Şu an İkindi", OngoingNotification.summary("Akşam", "16:57", "İkindi", false))
         assertEquals("İmsâk 06:08", OngoingNotification.summary("İmsâk", "06:08", null, false))

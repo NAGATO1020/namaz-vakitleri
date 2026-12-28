@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Türkçe (varsayılan). İngilizcesi values-en/strings.xml içinde. -->
 <resources>
-    <string name="app_name">Namaz Vakitleri</string>
+    <string name="app_name">Muvakkit</string>
 
     <string name="widget_next_prayer_label">Sıradaki vakit</string>
     <string name="widget_daily_times_label">Günün vakitleri</string>

@@ -204,9 +204,11 @@ class _MonthPageState extends ConsumerState<MonthPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Text(
-                settings.source == CalendarSource.hesap
-                    ? l10n.computedOwn
-                    : l10n.computedMonth,
+                switch (settings.source) {
+                  CalendarSource.hesap => l10n.computedOwn,
+                  CalendarSource.fazilet => l10n.reserveMonth,
+                  CalendarSource.turktakvim => l10n.computedMonth,
+                },
                 style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant),
               ),

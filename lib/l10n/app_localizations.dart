@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Namaz Vakitleri'**
+  /// **'Muvakkit'**
   String get appTitle;
 
   /// No description provided for @nextPrayer.
@@ -413,7 +413,7 @@ abstract class AppLocalizations {
   /// No description provided for @calendarSourceSubtitle.
   ///
   /// In tr, this message translates to:
-  /// **'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi\'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.'**
+  /// **'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi vakit vermezse Osmanlı Takvimi kendiliğinden devralır. Türkiye Takvimi ile Fazilet arasında geçerken şehir yeniden seçilir.'**
   String get calendarSourceSubtitle;
 
   /// No description provided for @sourceFull.
@@ -491,7 +491,7 @@ abstract class AppLocalizations {
   /// No description provided for @updateFailed.
   ///
   /// In tr, this message translates to:
-  /// **'Güncelleme indirilemedi'**
+  /// **'Güncelleme kurulamadı'**
   String get updateFailed;
 
   /// No description provided for @updateCurrentVersion.
@@ -617,7 +617,7 @@ abstract class AppLocalizations {
   /// No description provided for @autostartSubtitle.
   ///
   /// In tr, this message translates to:
-  /// **'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.'**
+  /// **'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Muvakkit için izin verin.'**
   String get autostartSubtitle;
 
   /// No description provided for @diagnosticsTitle.
@@ -739,6 +739,24 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'{name} (şu an)'**
   String nowTag(String name);
+
+  /// No description provided for @reserveToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Fazilet Takvimi\'nden bugünün vakitleri alınamadı. Yerine Osmanlı Takvimi gösteriliyor; Fazilet yeniden gelince kendiliğinden ona döner.'**
+  String get reserveToday;
+
+  /// No description provided for @reserveMonth.
+  ///
+  /// In tr, this message translates to:
+  /// **'* Fazilet\'in vermediği günler Osmanlı Takvimi\'yle gösteriliyor.'**
+  String get reserveMonth;
+
+  /// No description provided for @withReserve.
+  ///
+  /// In tr, this message translates to:
+  /// **'{name} · yedek: {reserve}'**
+  String withReserve(String name, String reserve);
 }
 
 class _AppLocalizationsDelegate

@@ -46,7 +46,11 @@ class SettingsPage extends ConsumerWidget {
             _LinkTile(
               icon: Icons.calendar_today_outlined,
               title: l10n.calendarSourceTitle,
-              value: settings.source.displayName,
+              value: settings.source == CalendarSource.fazilet &&
+                      settings.hasPlace
+                  ? l10n.withReserve(settings.source.displayName,
+                      CalendarSource.hesap.displayName)
+                  : settings.source.displayName,
               onTap: () => open(const _CalendarPage()),
             ),
             _LinkTile(
@@ -336,8 +340,7 @@ Future<void> _confirmSourceChange(
   WidgetRef ref,
   CalendarSource target,
 ) async {
-  final current = ref.read(homeControllerProvider).settings.source;
-  if (target.sharesCitiesWith(current)) {
+  if (ref.read(homeControllerProvider).settings.keepsCity(target)) {
     // Şehir ve inen vakitler korunur; soracak bir şey yok.
     await ref.read(homeControllerProvider.notifier).setSource(target);
     return;

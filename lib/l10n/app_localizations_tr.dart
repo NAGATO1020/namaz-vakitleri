@@ -9,7 +9,7 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appTitle => 'Namaz Vakitleri';
+  String get appTitle => 'Muvakkit';
 
   @override
   String get nextPrayer => 'Sıradaki vakit';
@@ -186,7 +186,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get calendarSourceSubtitle =>
-      'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi\'nin şehir listesi ayrıdır; ona geçerken ya da ondan ayrılırken şehir yeniden seçilir.';
+      'Vakitler seçtiğiniz takvimden alınır. Fazilet Takvimi vakit vermezse Osmanlı Takvimi kendiliğinden devralır. Türkiye Takvimi ile Fazilet arasında geçerken şehir yeniden seçilir.';
 
   @override
   String sourceFull(int count) {
@@ -247,7 +247,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get updateFailed => 'Güncelleme indirilemedi';
+  String get updateFailed => 'Güncelleme kurulamadı';
 
   @override
   String updateCurrentVersion(String version) {
@@ -321,7 +321,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get autostartSubtitle =>
-      'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.';
+      'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Muvakkit için izin verin.';
 
   @override
   String get diagnosticsTitle => 'Tanılama';
@@ -394,5 +394,18 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String nowTag(String name) {
     return '$name (şu an)';
+  }
+
+  @override
+  String get reserveToday =>
+      'Fazilet Takvimi\'nden bugünün vakitleri alınamadı. Yerine Osmanlı Takvimi gösteriliyor; Fazilet yeniden gelince kendiliğinden ona döner.';
+
+  @override
+  String get reserveMonth =>
+      '* Fazilet\'in vermediği günler Osmanlı Takvimi\'yle gösteriliyor.';
+
+  @override
+  String withReserve(String name, String reserve) {
+    return '$name · yedek: $reserve';
   }
 }

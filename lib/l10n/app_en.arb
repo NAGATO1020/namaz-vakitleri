@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
 
-  "appTitle": "Prayer Times",
+  "appTitle": "Muvakkit",
 
   "nextPrayer": "Next prayer",
   "remainingTime": "Time remaining",
@@ -70,7 +70,7 @@
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
 
   "calendarSourceTitle": "Calendar",
-  "calendarSourceSubtitle": "Times come from the calendar you pick. Fazilet Takvimi has its own city list; switching to or from it asks for the city again.",
+  "calendarSourceSubtitle": "Times come from the calendar you pick. If Fazilet Takvimi gives no times, Osmanlı Takvimi takes over by itself. Switching between Türkiye Takvimi and Fazilet asks for the city again.",
   "sourceFull": "{count} times · a month can be downloaded",
   "@sourceFull": { "placeholders": { "count": { "type": "int" } } },
   "sourceLimited": "{count} times · yesterday, today and tomorrow only",
@@ -92,7 +92,7 @@
   "updateDownloading": "Downloading…",
   "updateDownloadingPercent": "Downloading… {percent}%",
   "@updateDownloadingPercent": { "placeholders": { "percent": { "type": "int" } } },
-  "updateFailed": "Could not download the update",
+  "updateFailed": "The update could not be installed",
   "updateCurrentVersion": "Installed version {version}",
   "@updateCurrentVersion": { "placeholders": { "version": { "type": "String" } } },
   "updateCheck": "Check for updates",
@@ -123,7 +123,7 @@
   "updateCheckFailed": "Could not check for updates",
   "reliabilityTitle": "Keep notifications running",
   "autostartTitle": "Autostart",
-  "autostartSubtitle": "Some phones close the app and remove the notification. Allow Namaz Vakitleri on the screen that opens.",
+  "autostartSubtitle": "Some phones close the app and remove the notification. Allow Muvakkit on the screen that opens.",
   "diagnosticsTitle": "Diagnostics",
   "diagnosticsSubtitle": "Permissions and why the app was last closed",
   "diagnosticsCopy": "Copy",
@@ -147,5 +147,9 @@
   "remainingUntil": "Until {name}",
   "@remainingUntil": { "placeholders": { "name": { "type": "String" } } },
   "nowTag": "{name} (now)",
-  "@nowTag": { "placeholders": { "name": { "type": "String" } } }
+  "@nowTag": { "placeholders": { "name": { "type": "String" } } },
+  "reserveToday": "Today's times could not be fetched from Fazilet Takvimi. Osmanlı Takvimi is shown instead; it switches back by itself when Fazilet returns.",
+  "reserveMonth": "* Days Fazilet does not provide are shown from Osmanlı Takvimi.",
+  "withReserve": "{name} · backup: {reserve}",
+  "@withReserve": { "placeholders": { "name": { "type": "String" }, "reserve": { "type": "String" } } }
 }

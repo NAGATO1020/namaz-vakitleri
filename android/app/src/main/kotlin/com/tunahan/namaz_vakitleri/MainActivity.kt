@@ -115,8 +115,16 @@ class MainActivity : FlutterActivity() {
                             notes = ""
                         )
                         inBackground(result) {
-                            SelfUpdater.downloadAndInstall(applicationContext, release) { fraction ->
-                                runOnUiThread { channel?.invokeMethod("updateProgress", fraction) }
+                            try {
+                                SelfUpdater.downloadAndInstall(applicationContext, release) { fraction ->
+                                    runOnUiThread { channel?.invokeMethod("updateProgress", fraction) }
+                                }
+                            } catch (e: Exception) {
+                                EventLog.add(
+                                    applicationContext,
+                                    "güncelleme kurulamadı: ${e.javaClass.simpleName} ${e.message}"
+                                )
+                                throw e
                             }
                             true
                         }

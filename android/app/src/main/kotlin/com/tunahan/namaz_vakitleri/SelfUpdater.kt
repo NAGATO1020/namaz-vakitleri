@@ -42,6 +42,10 @@ object SelfUpdater {
     private const val KEY_ANNOUNCED = "announced"
     private const val FAILED_WAIT_MS = 3 * 24 * 60 * 60_000L
     private const val TIMEOUT_MS = 20_000
+    private const val BUSY_WAIT_MS = 120_000L
+
+    /** Kartın "vazgeçildi" diye tanıdığı ileti. */
+    private const val CANCELLED = "cancelled"
 
     @Volatile
     private var busy = false
@@ -123,11 +127,11 @@ object SelfUpdater {
     @Volatile
     var onFailed: ((String) -> Unit)? = null
 
-    fun reportFailure(context: Context, message: String) {
+    fun reportFailure(context: Context, message: String, cancelled: Boolean = false) {
         val prefs = prefs(context)
         prefs.edit().putString(KEY_FAILED_SHA, prefs.getString(KEY_TRYING_SHA, null))
             .putLong(KEY_FAILED_AT, System.currentTimeMillis()).apply()
-        onFailed?.invoke(message)
+        onFailed?.invoke(if (cancelled) CANCELLED else message)
     }
 
     /** Yeni sürüm kuruldu: eski sürümlerin önbellekte bıraktığı dosyalar silinir. */
@@ -201,6 +205,17 @@ object SelfUpdater {
         return 0
     }
 
+    @Synchronized
+    private fun claim(): Boolean = !busy.also { busy = true }
+
+    /** Sistem bu kurulum için onay ekranı açtı mı. */
+    @Volatile
+    var asked = false
+
+    /** Onay ekranında vazgeçmek hata değildir; kendiliğinden yinelenmez. */
+    internal fun isCancelled(status: Int, asked: Boolean): Boolean =
+        asked && status == PackageInstaller.STATUS_FAILURE_ABORTED
+
     /** İndirir, doğrular ve kurulumu başlatır. Aynı anda tek iş yürür. */
     fun downloadAndInstall(
         context: Context,
@@ -208,10 +223,14 @@ object SelfUpdater {
         background: Boolean = false,
         onProgress: (Double) -> Unit
     ) {
-        synchronized(this) {
-            check(!busy) { "güncelleme zaten sürüyor" }
-            busy = true
+        // Arka plandaki indirme sürerken düğmeye basılmış olabilir: ekrandaki
+        // istek reddedilmez, sırasını bekler (arka plan kurulumdan vazgeçer).
+        val deadline = System.nanoTime() + BUSY_WAIT_MS * 1_000_000
+        while (!claim()) {
+            check(!background && System.nanoTime() < deadline) { "güncelleme zaten sürüyor" }
+            Thread.sleep(300)
         }
+        asked = false
         val file = File(context.cacheDir, "update.apk")
         try {
             clearDownloads(context)
@@ -328,11 +347,18 @@ class InstallResultReceiver : BroadcastReceiver() {
         if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
             EventLog.add(context, "kurulum sonucu: $status $message")
-            if (status != PackageInstaller.STATUS_SUCCESS) SelfUpdater.reportFailure(context, message)
+            if (status != PackageInstaller.STATUS_SUCCESS) {
+                SelfUpdater.reportFailure(
+                    context, "$status $message".trim(),
+                    cancelled = SelfUpdater.isCancelled(status, SelfUpdater.asked)
+                )
+            }
             return
         }
         @Suppress("DEPRECATION")
         val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+        SelfUpdater.asked = true
+        EventLog.add(context, "kurulum onayı istendi")
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (MainActivity.isVisible) {
             context.startActivity(confirm)

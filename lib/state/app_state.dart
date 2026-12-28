@@ -105,16 +105,12 @@ class HomeState {
       CityZone.locate(deviceZone) ??
       CityZone.locate(CityZone.fixedId(DateTime.now().timeZoneOffset))!;
 
-  /// Şehrin vakitlerini hesaplar; koordinat henüz bilinmiyorsa ya da kaynak
-  /// vermiyorsa (Fazilet) `null`.
+  /// Şehrin vakitlerini hesaplar; koordinat henüz bilinmiyorsa `null`.
+  /// Fazilet'in vermediği günlerde yedek, Osmanlı Takvimi'dir.
   PrayerCalculator? get calculator {
     final latitude = settings.cityLatitude, longitude = settings.cityLongitude;
-    if (settings.source == CalendarSource.fazilet ||
-        latitude == null ||
-        longitude == null) {
-      return null;
-    }
-    if (settings.source == CalendarSource.hesap) {
+    if (latitude == null || longitude == null) return null;
+    if (settings.source != CalendarSource.turktakvim) {
       return PrayerCalculator.ottoman(
           latitude: latitude, longitude: longitude, zone: zone);
     }
@@ -128,7 +124,7 @@ class HomeState {
 
   /// [official] içindeki günleri seçili takvime göre tamamlar.
   ///
-  /// Türkiye Takvimi'nde yalnızca eksik günler hesaplanır. Kendi takvimimizde
+  /// Türkiye ve Fazilet takvimlerinde yalnızca eksik günler hesaplanır. Kendi takvimimizde
   /// bütün günler hesaplanır; hesaplanamayan vakit (kuzeyde güneşin yeterince
   /// alçalmadığı geceler) varsa resmî takvimden alınır.
   List<PrayerDay> complete(
@@ -160,6 +156,10 @@ class HomeState {
       computed: true,
     );
   }
+
+  /// Fazilet bugünü vermedi; yerine Osmanlı Takvimi gösteriliyor.
+  bool get onReserve =>
+      settings.source == CalendarSource.fazilet && (today?.computed ?? false);
 
   /// Şehirde bugün hangi gün.
   DateTime cityDate([DateTime? now]) =>
@@ -365,6 +365,14 @@ class HomeController extends StateNotifier<HomeState> {
       state = state.copyWith(loading: false, clearError: true);
       return;
     }
+    if (source == CalendarSource.hesap && state.settings.faziletCity) {
+      // Fazilet'ten gelen şehir: yeri belli, kimliğini öteki sunucu tanımaz.
+      state = state.copyWith(
+          loading: false, clearError: true, usingCache: false);
+      _lastRefresh = DateTime.now();
+      await publish();
+      return;
+    }
     if (state.today == null) state = state.copyWith(loading: true);
     bool stale() => !mounted || selection != _selection;
 
@@ -461,9 +469,30 @@ class HomeController extends StateNotifier<HomeState> {
     await _calibrate();
   }
 
+  /// Fazilet şehrinin yerini eldeki günlerden bulur ki Fazilet vakit
+  /// vermediğinde Osmanlı Takvimi, internetsiz de, devralabilsin.
+  Future<void> _locate() async {
+    final cityId = state.settings.cityId;
+    final days = await _repository.upcomingFromCache(
+        cityId, state.cityDate().addDays(-365),
+        limit: 380);
+    if (!mounted || days.isEmpty || cityId != state.settings.cityId) return;
+    final key = '$cityId ${days.length} ${PrayerDay.dateKey(days.last.date)}';
+    if (key == _located) return;
+    _located = key;
+    final place = PrayerCalculator.locate(zone: state.zone, official: days);
+    if (place == null) return;
+    await _persist(state.settings
+        .copyWith(cityLatitude: place.$1, cityLongitude: place.$2));
+  }
+
+  /// Yerin en son hangi günlerden bulunduğu; aynı günlerle yinelenmez.
+  String? _located;
+
   /// Temkini eldeki resmî günlerden ölçer.
   Future<void> _calibrate() async {
     final settings = state.settings;
+    if (settings.source == CalendarSource.fazilet) return _locate();
     final latitude = settings.cityLatitude, longitude = settings.cityLongitude;
     if (latitude == null || longitude == null) return;
     final days = await _repository.upcomingFromCache(
@@ -540,6 +569,7 @@ class HomeController extends StateNotifier<HomeState> {
           offset: null,
           now: DateTime.now(),
         ),
+        faziletCity: state.settings.source == CalendarSource.fazilet,
         clearPlace: true,
       ),
       deviceZone: state.deviceZone,
@@ -552,15 +582,20 @@ class HomeController extends StateNotifier<HomeState> {
 
   /// Takvim kaynağını değiştirir.
   ///
-  /// İki takvim aynı vakti farklı usûlle hesapladığı ve şehir kimlikleri
-  /// uyuşmadığı için indirilen vakitler silinir, şehir yeniden seçilir.
+  /// Şehir listeleri uyuşmuyorsa indirilen vakitler silinir, şehir yeniden
+  /// seçilir (bkz. [AppSettings.keepsCity]).
   Future<void> setSource(CalendarSource source) async {
     if (source == state.settings.source) return;
     _selection++;
     _cities.source = source;
-    if (source.sharesCitiesWith(state.settings.source)) {
+    if (state.settings.keepsCity(source)) {
       // Aynı şehirler, aynı resmî günler; yalnızca gösterilen vakit değişir.
+      state = state.copyWith(
+          holyDays: source.hasHolyDays ? null : const [], clearError: true);
       await _persist(state.settings.copyWith(source: source));
+      if (source.hasHolyDays && state.holyDays.isEmpty) {
+        unawaited(_loadHolyDays());
+      }
       await _loadDays();
       await refresh();
       return;
@@ -573,6 +608,7 @@ class HomeController extends StateNotifier<HomeState> {
         cityRegion: '',
         cityCountry: '',
         cityZone: '',
+        faziletCity: source == CalendarSource.fazilet,
         clearPlace: true,
       ),
       deviceZone: state.deviceZone,

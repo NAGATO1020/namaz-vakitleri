@@ -1,21 +1,21 @@
 {
-  "versionCode": 2013,
-  "versionName": "2.1.0",
-  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.1.0/app-arm64-v8a-release.apk",
-  "notes": "Uygulamanın içi yenilendi: büyük geri sayım, daha okunur vakit listesi, kısa ayarlar. Yeni logo.",
+  "versionCode": 2014,
+  "versionName": "2.2.0",
+  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.2.0/app-arm64-v8a-release.apk",
+  "notes": "Uygulamanın yeni adı Muvakkit. Fazilet vakit vermezse ya da internet yoksa Osmanlı Takvimi kendiliğinden devralır. Güncelleme ilk denemede olmazsa kendiliğinden yinelenir.",
   "mandatory": false,
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.1.0/app-arm64-v8a-release.apk",
-      "sha256": "8fc480fcf11904192df528ede10e5595108a785f81c9d9d9cd6b665f4522f180"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.2.0/app-arm64-v8a-release.apk",
+      "sha256": "64ca170211b14323b49a4dd10104b19cb06f3bd8f3cb3aa3a2f8f6e56ea35580"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.1.0/app-armeabi-v7a-release.apk",
-      "sha256": "c68182a91d898e078b5b196c0af18fe7217a8226ec6b17cdbb93b057db5ab1b4"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.2.0/app-armeabi-v7a-release.apk",
+      "sha256": "2fd2b3a4a6138d2f540bd988c236d0bb1ae932fa19747f1075c871b02da702bd"
     },
     "x86_64": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.1.0/app-x86_64-release.apk",
-      "sha256": "550cbd9f1b9be4a2146efc3e8c42af52bf2e9a23c1830cc041fbe1028ff86ecb"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.2.0/app-x86_64-release.apk",
+      "sha256": "f926591ff6f420de5e29b76308f89b7388e3e8d8748e910372db889355ea3c2e"
     }
   }
 }

@@ -1,21 +1,21 @@
 {
-  "versionCode": 2011,
-  "versionName": "2.0.4",
-  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-arm64-v8a-release.apk",
-  "notes": "Bildirimdeki geri sayım artık eksiye düşmüyor: vakit girince alarm gelmese de kendini yeniliyor.",
+  "versionCode": 2012,
+  "versionName": "2.0.5",
+  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.5/app-arm64-v8a-release.apk",
+  "notes": "Fazilet Takvimi yeniden çalışıyor. Bildirim yenilendi: kalan süre büyük, her saat kendi vaktinin yanında.",
   "mandatory": false,
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-arm64-v8a-release.apk",
-      "sha256": "cd7147aeac62c669392e92a55bfc899ca3b16f7d6455d3d14e69ede59cd289a7"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.5/app-arm64-v8a-release.apk",
+      "sha256": "6c57494618b04168587b0655b6fab4fdd86af0a1d75d93f5a0d4c5019cfda49c"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-armeabi-v7a-release.apk",
-      "sha256": "ad29a5af05c0accee019eca7f4213ee457b626944ad0ee17e292a656cb35610b"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.5/app-armeabi-v7a-release.apk",
+      "sha256": "6ee5f1a84ad04718871830a88a3195628074658f2681f37d8a6b43571294ce20"
     },
     "x86_64": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-x86_64-release.apk",
-      "sha256": "e2c0e68712ec4ffaed60ca13d55910363e635fb2ecf9975a3b7eddb8a8679ffd"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.5/app-x86_64-release.apk",
+      "sha256": "94b3c5e8ac4c93ca6cd9d1de8b67499b30738451691ae7388e2fc35e6f015f90"
     }
   }
 }

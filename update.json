@@ -1,21 +1,21 @@
 {
-  "versionCode": 2007,
-  "versionName": "2.0.0",
-  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.0/app-arm64-v8a-release.apk",
-  "notes": "Baştan yazıldı: geri sayım bildirimi artık kaybolmuyor, yaz/kış saati ülkeye göre doğru, yeni Osmanlı Takvimi (19°/17°) ve kendiliğinden güncelleme.",
+  "versionCode": 2008,
+  "versionName": "2.0.1",
+  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.1/app-arm64-v8a-release.apk",
+  "notes": "Osmanlı Takvimi'nin temkini artık Fazilet Takvimi vakitlerine göre; sabah imsaktan 20 dakika sonra.",
   "mandatory": false,
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.0/app-arm64-v8a-release.apk",
-      "sha256": "0c1daf23fa2877c1abbd2a1922f61226be314794c43474b12c73dc8af97eb67f"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.1/app-arm64-v8a-release.apk",
+      "sha256": "d73bec8e07add1cbabd83875d8c4cc264f26981c0411aa513337b2bba190a163"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.0/app-armeabi-v7a-release.apk",
-      "sha256": "4a7f8a7db2be5d2b70851ef33e9da73412ccd07f4eff93ef4d714b2a55747cee"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.1/app-armeabi-v7a-release.apk",
+      "sha256": "d177b098223a930bd32039e41514fd573e39164da7f9e0311c1593735624dd7f"
     },
     "x86_64": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.0/app-x86_64-release.apk",
-      "sha256": "c5b4128f33fe16f30aecebefe66c076d12347efc94494cbede99c9cbaa3881cb"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.1/app-x86_64-release.apk",
+      "sha256": "469550cee8827cf5ff2948069e8abb124ff3c63b1223863daa96482976e223e2"
     }
   }
 }

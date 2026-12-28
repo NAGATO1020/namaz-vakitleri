@@ -1,21 +1,21 @@
 {
-  "versionCode": 2010,
-  "versionName": "2.0.3",
-  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.3/app-arm64-v8a-release.apk",
-  "notes": "Osmanlı Takvimi yaz geceleri için düzeltildi: haziranda imsak 14, yatsı 5 dakikaya kadar değişti.",
+  "versionCode": 2011,
+  "versionName": "2.0.4",
+  "apkUrl": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-arm64-v8a-release.apk",
+  "notes": "Bildirimdeki geri sayım artık eksiye düşmüyor: vakit girince alarm gelmese de kendini yeniliyor.",
   "mandatory": false,
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.3/app-arm64-v8a-release.apk",
-      "sha256": "76b97c9c0220174a09096422a3445b4d7130d0b326edf7492998c5c040b459bc"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-arm64-v8a-release.apk",
+      "sha256": "cd7147aeac62c669392e92a55bfc899ca3b16f7d6455d3d14e69ede59cd289a7"
     },
     "armeabi-v7a": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.3/app-armeabi-v7a-release.apk",
-      "sha256": "c08ca48f948ca608d5157d164c40f0b66c0ebe179595ad7b928dbe096c30b841"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-armeabi-v7a-release.apk",
+      "sha256": "ad29a5af05c0accee019eca7f4213ee457b626944ad0ee17e292a656cb35610b"
     },
     "x86_64": {
-      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.3/app-x86_64-release.apk",
-      "sha256": "8086911af97253bc29a78593a40b3c2c8ac62fddc8c27f5d2cc3b341272ad022"
+      "url": "https://github.com/NAGATO1020/namaz-vakitleri/releases/download/v2.0.4/app-x86_64-release.apk",
+      "sha256": "e2c0e68712ec4ffaed60ca13d55910363e635fb2ecf9975a3b7eddb8a8679ffd"
     }
   }
 }

@@ -45,6 +45,8 @@ object PrayerStore {
         /** "turktakvim", "fazilet" ya da [SOURCE_OWN]. */
         val sourceId: String,
         val cityId: Int,
+        /** Fazilet'teki sayfa yolu: `isvicre/fribourg`; ötekinde boş. */
+        val cityPage: String,
         /** Elde bulunan bütün günler, târih sırasıyla. */
         val days: List<Day>,
         val visible: Set<Int>,
@@ -78,6 +80,7 @@ object PrayerStore {
             cityDisplay = prefs.string("city_display"),
             sourceId = prefs.string("source").ifEmpty { "turktakvim" },
             cityId = prefs.string("city_id").toIntOrNull() ?: 0,
+            cityPage = prefs.string("city_page"),
             days = parseDays(prefs.string(KEY_DAYS)),
             visible = parseIndices(prefs.string("visible_prayers")),
             notify = parseIndices(prefs.string("notify_prayers")),

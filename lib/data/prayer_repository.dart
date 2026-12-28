@@ -48,11 +48,14 @@ class PrayerRepository {
   PrayerRepository({
     Map<CalendarSource, PrayerSource>? sources,
     Database? database,
+    Future<String?> Function(int cityId)? faziletPageOf,
   }) : _sources =
            sources ??
            {
              CalendarSource.turktakvim: TurktakvimSource(),
-             CalendarSource.fazilet: FaziletSource(),
+             CalendarSource.fazilet: FaziletSource(
+               pageOf: faziletPageOf ?? (_) async => null,
+             ),
              // Kendi takvimimiz koordinat, saat dilimi ve temkin için sorar.
              CalendarSource.hesap: TurktakvimSource(),
            },

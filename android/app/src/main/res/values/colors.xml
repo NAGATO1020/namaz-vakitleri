@@ -7,4 +7,7 @@
     <color name="widget_text_muted">#FF9AA3B2</color>
     <color name="widget_accent">#FF1B3A6B</color>
     <color name="crescent_gold">#FFE8B84B</color>
+    <color name="notification_next_fill">#FFD6E3FF</color>
+    <color name="notification_next_text">#FF10305F</color>
+    <color name="notification_past_text">#FF636A78</color>
 </resources>

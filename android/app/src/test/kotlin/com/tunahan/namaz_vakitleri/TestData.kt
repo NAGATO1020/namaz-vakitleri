@@ -24,7 +24,7 @@ fun snapshot(
     notificationsEnabled: Boolean = true,
     sourceId: String = "turktakvim"
 ) = PrayerStore.Snapshot(
-    cityDisplay = "Schönberg - Fribourg", sourceId = sourceId, cityId = 64814,
+    cityDisplay = "Schönberg - Fribourg", sourceId = sourceId, cityId = 64814, cityPage = "",
     days = dates.map(::day), visible = visible, notify = notify,
     zone = zone, zoneKnown = zoneKnown, language = "tr",
     persistentEnabled = persistentEnabled, notificationsEnabled = notificationsEnabled,

@@ -14,29 +14,10 @@ import org.junit.Test
  */
 class SourceFetcherTest {
 
-    /** fazilettakvimi.com/api/cms/daily?districtId=31 — gerçek yanıt (kısaltıldı). */
-    private val faziletIstanbul = """
-    {"success":true,"bolge_adi":"İstanbul","bolge_saatdilimi":"Europe/Istanbul",
-    "takvimler":[
-     {"tarih":"2026-08-11","hicri_tarih":"28 Safer 1448"},
-     {"tarih":"2026-08-12","hicri_tarih":"29 Safer 1448"}],
-    "vakitler":[
-     {"tarih":"2026-08-11","imsak":[{"tarih":"2026-08-11T01:05:00Z"}],
-      "israk":[],"sabah":[{"tarih":"2026-08-11T01:25:00Z"}],
-      "gunes":[{"tarih":"2026-08-11T03:01:00Z"}],
-      "ogle":[{"tarih":"2026-08-11T10:19:00Z"}],
-      "ikindi":[{"tarih":"2026-08-11T14:11:00Z"}],
-      "aksam":[{"tarih":"2026-08-11T17:17:00Z"}],
-      "yatsi":[{"tarih":"2026-08-11T18:58:00Z"}]},
-     {"tarih":"2026-08-12","imsak":[{"tarih":"2026-08-12T01:07:00Z"}],
-      "israk":[{"tarih":"2026-08-12T03:52:00Z"}],
-      "sabah":[{"tarih":"2026-08-12T01:27:00Z"}],
-      "gunes":[{"tarih":"2026-08-12T03:02:00Z"}],
-      "ogle":[{"tarih":"2026-08-12T10:19:00Z"}],
-      "ikindi":[{"tarih":"2026-08-12T14:10:00Z"}],
-      "aksam":[{"tarih":"2026-08-12T17:16:00Z"}],
-      "yatsi":[{"tarih":"2026-08-12T18:56:00Z"}]}]}
-    """.trimIndent()
+    /** Fribourg sayfasının veri kısmı; Dart testi de aynı dosyayı okur. */
+    private val faziletPage = generateSequence(java.io.File("").absoluteFile) { it.parentFile }
+        .map { java.io.File(it, "test/fixtures/fazilet_page.html") }
+        .first { it.exists() }.readText()
 
     /** gadget.turktakvim.com/gadget.php?pg=1&sid=64814 — gerçek yanıt. */
     private val turktakvimSchonberg =
@@ -45,45 +26,22 @@ class SourceFetcherTest {
             "11/08/2026 11:25:00 ;28  SAFER  1448 ;Fribourg"
 
     @Test
-    fun `fazilet UTC saatleri sehrin saatine cevirir`() {
-        val days = SourceFetcher.parseFazilet(faziletIstanbul)
-        assertEquals(2, days.size)
-
-        val today = days.first { it.date == "2026-08-11" }
-        // 01:05Z + Europe/Istanbul (UTC+3) = 04:05
-        assertEquals("04:05", today.times[0])  // İmsâk
-        assertEquals("04:25", today.times[1])  // Sabâh
-        assertEquals("06:01", today.times[2])  // Güneş
-        assertEquals("13:19", today.times[6])  // Öğle
-        assertEquals("17:11", today.times[7])  // İkindi
-        assertEquals("20:17", today.times[10]) // Akşam
-        assertEquals("21:58", today.times[12]) // Yatsı
+    fun `fazilet sayfasindan uc gun okunur, saatler sehrin saatine cevrilir`() {
+        val days = SourceFetcher.parseFazilet(faziletPage)
+        assertEquals(listOf("2026-12-27", "2026-12-28", "2026-12-29"), days.map { it.date })
+        val today = days[1]
+        assertEquals("19 Receb 1448", today.hijri)
+        assertEquals(
+            listOf("06:14", "06:34", "08:12", null, null, null, "12:40", "14:38", null, null, "16:58", null, "18:40"),
+            today.times.take(13)
+        )
+        assertEquals("Europe/Zurich", SourceFetcher.faziletZone(faziletPage)?.id)
     }
 
     @Test
-    fun `fazilet bos gelen vakti atlar`() {
-        val days = SourceFetcher.parseFazilet(faziletIstanbul)
-        assertNull(days.first { it.date == "2026-08-11" }.times[3])   // İşrak boş
-        assertEquals("06:52", days.first { it.date == "2026-08-12" }.times[3])
-    }
-
-    @Test
-    fun `fazilet vermedigi vakitleri bos birakir`() {
-        val today = SourceFetcher.parseFazilet(faziletIstanbul).first()
-        for (index in listOf(4, 5, 8, 9, 11, 13, 14, 15, 16, 17)) {
-            assertNull("index $index boş olmalı", today.times[index])
-        }
-    }
-
-    @Test
-    fun `fazilet hicri tarihi eslestirir`() {
-        val days = SourceFetcher.parseFazilet(faziletIstanbul)
-        assertEquals("28 Safer 1448", days.first { it.date == "2026-08-11" }.hijri)
-    }
-
-    @Test
-    fun `fazilet basarisiz yaniti bos doner`() {
-        assertTrue(SourceFetcher.parseFazilet("""{"success":false}""").isEmpty())
+    fun `fazilet vakitsiz sayfada bos doner`() {
+        assertTrue(SourceFetcher.parseFazilet("<html>bakım</html>").isEmpty())
+        assertNull(SourceFetcher.faziletZone(""))
     }
 
     @Test

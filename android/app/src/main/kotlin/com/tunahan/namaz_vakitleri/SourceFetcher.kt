@@ -42,75 +42,67 @@ object SourceFetcher {
     private const val BUDGET_MS = 14_000L
 
     fun fetch(snapshot: PrayerStore.Snapshot, dates: List<LocalDate>): Fetched =
-        if (snapshot.sourceId == "fazilet") fetchFazilet(snapshot.cityId)
+        if (snapshot.sourceId == "fazilet") fetchFazilet(snapshot.cityPage)
         else fetchTurktakvim(snapshot.cityId, dates)
 
     // --- Fazilet Takvimi ---
 
-    /** `api/cms/daily` dün/bugün/yarını verir; saatler UTC'dir. */
-    private fun fetchFazilet(cityId: Int): Fetched {
-        val body = get("https://fazilettakvimi.com/api/cms/daily?districtId=$cityId&lang=1")
+    /** Şehir sayfası dün/bugün/yarını verir; saatler UTC'dir. */
+    private fun fetchFazilet(page: String): Fetched {
+        val body = page.takeIf { it.isNotEmpty() }
+            ?.let { get("https://fazilettakvimi.com/tr/namaz-vakitleri/$it/") }
             ?: return Fetched(emptyList(), null)
         return Fetched(parseFazilet(body), faziletZone(body))
     }
 
-    internal fun faziletZone(body: String): ZoneId? = runCatching {
-        PrayerStore.parseZone(JSONObject(body).optString("bolge_saatdilimi"))
+    private val CHUNK = Regex("""self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*+)"\]\)""")
+    private val DATA_START = Regex("""\{"timeZone":"[^"]+","days":\[""")
+
+    /**
+     * Sayfaya gömülü `{"timeZone":…,"days":[…]}`. Metin herhangi bir yerden
+     * parçalara bölünebildiği için önce birleştirilir.
+     */
+    private fun faziletData(html: String): JSONObject? = runCatching {
+        val text = CHUNK.findAll(html).joinToString("") {
+            org.json.JSONArray("[\"${it.groupValues[1]}\"]").getString(0)
+        }
+        // JSONObject nesnenin bittiği yerde durur, ardındaki metne bakmaz.
+        DATA_START.find(text)?.let { JSONObject(org.json.JSONTokener(text.substring(it.range.first))) }
     }.getOrNull()
 
+    internal fun faziletZone(body: String): ZoneId? =
+        faziletData(body)?.let { PrayerStore.parseZone(it.optString("timeZone")) }
+
     internal fun parseFazilet(body: String): List<PrayerStore.Day> {
-        val root = JSONObject(body)
-        if (root.optBoolean("success", true).not()) return emptyList()
-
-        val zone = runCatching { ZoneId.of(root.optString("bolge_saatdilimi")) }
-            .getOrElse { ZoneId.systemDefault() }
-
-        val hijriByDate = HashMap<String, String>()
-        root.optJSONArray("takvimler")?.let { list ->
-            for (i in 0 until list.length()) {
-                val item = list.optJSONObject(i) ?: continue
-                hijriByDate[item.optString("tarih")] = item.optString("hicri_tarih").trim()
-            }
-        }
-
-        val days = root.optJSONArray("vakitler") ?: return emptyList()
+        val root = faziletData(body) ?: return emptyList()
+        val zone = runCatching { ZoneId.of(root.optString("timeZone")) }.getOrNull()
+            ?: return emptyList()
+        val days = root.optJSONArray("days") ?: return emptyList()
+        val indexOf = FAZILET_FIELDS.toMap()
         val out = ArrayList<PrayerStore.Day>(days.length())
 
         for (i in 0 until days.length()) {
             val entry = days.optJSONObject(i) ?: continue
-            val date = entry.optString("tarih").takeIf { it.length == 10 } ?: continue
+            val date = entry.optString("date").takeIf { it.length == 10 } ?: continue
+            val list = entry.optJSONArray("times") ?: continue
 
             val times = arrayOfNulls<String>(PrayerStore.PRAYER_COUNT)
-            var any = false
-            for ((field, index) in FAZILET_FIELDS) {
-                val local = localTimeOf(entry.optJSONArray(field), zone)
-                if (local != null) {
-                    times[index] = local
-                    any = true
-                }
+            for (k in 0 until list.length()) {
+                val item = list.optJSONObject(k) ?: continue
+                val index = indexOf[item.optString("key")] ?: continue
+                times[index] = localTimeOf(item.optString("at"), zone)
             }
-            if (!any) continue
-
-            out.add(
-                PrayerStore.Day(
-                    date = date,
-                    times = times.toList(),
-                    hijri = hijriByDate[date].orEmpty()
-                )
-            )
+            if (times.all { it == null }) continue
+            out.add(PrayerStore.Day(date, times.toList(), entry.optString("hijri").trim()))
         }
         return out
     }
 
-    /** `[{"tarih":"2026-08-11T01:05:00Z"}]` → `"04:05"` */
-    private fun localTimeOf(array: org.json.JSONArray?, zone: ZoneId): String? {
-        val first = array?.optJSONObject(0) ?: return null
-        val raw = first.optString("tarih").takeIf { it.isNotEmpty() } ?: return null
-        return runCatching {
-            ZonedDateTime.ofInstant(Instant.parse(raw), zone)
-                .format(DateTimeFormatter.ofPattern("HH:mm"))
-        }.getOrNull()
-    }
+    /** `"2026-08-11T01:05:00Z"` → `"04:05"` */
+    private fun localTimeOf(raw: String, zone: ZoneId): String? = runCatching {
+        ZonedDateTime.ofInstant(Instant.parse(raw), zone)
+            .format(DateTimeFormatter.ofPattern("HH:mm"))
+    }.getOrNull()
 
     // --- Türkiye Takvimi ---
 
@@ -196,7 +188,7 @@ object SourceFetcher {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json, text/plain, */*")
+                setRequestProperty("Accept", "text/html, text/plain, */*")
             }
             if (connection.responseCode != 200) return null
             connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }

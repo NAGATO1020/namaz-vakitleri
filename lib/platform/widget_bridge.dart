@@ -92,6 +92,7 @@ class WidgetBridge {
     required AppSettings settings,
     required List<PrayerDay> days,
     required String zoneOffsets,
+    String cityPage = '',
   }) async {
     try {
       await ensureInitialised();
@@ -100,6 +101,7 @@ class WidgetBridge {
         HomeWidget.saveWidgetData('source', settings.source.id),
         HomeWidget.saveWidgetData('city_id', '${settings.cityId}'),
         // Native tarafın arka planda kendi başına veri çekebilmesi için.
+        HomeWidget.saveWidgetData('city_page', cityPage),
         HomeWidget.saveWidgetData('days', encodeDays(days)),
         HomeWidget.saveWidgetData('visible_prayers',
             AppSettings.encodePrayers(settings.effectiveVisiblePrayers)),

@@ -177,6 +177,7 @@ object OngoingNotification {
     private const val KEY_ANCHOR = "clock_anchor"
     private const val CLOCK_TOLERANCE_MS = 5_000L
     private const val EXTRA_TARGET = "countdown_target"
+    private const val MAX_ROWS_WITH_FOOTER = 8
     private const val TIMEOUT_GRACE_MS = 5_000L
 
     /** Bildirimin görünen içeriğinin özeti. */
@@ -226,9 +227,8 @@ object OngoingNotification {
         }
         val views = RemoteViews(context.packageName, layout)
 
-        views.setTextViewText(R.id.next_name, snapshot.nameOf(next.index))
-        views.setTextViewText(R.id.next_time, next.time)
-        views.setTextViewText(R.id.city, snapshot.cityDisplay)
+        val nextName = snapshot.nameOf(next.index)
+        val currentName = current?.let { snapshot.nameOf(it.index) }
 
         // Chronometer: hedefe kadar geri sayar, sistem kendi günceller.
         val remaining = next.atMillis - System.currentTimeMillis()
@@ -243,43 +243,71 @@ object OngoingNotification {
         }
 
         if (expanded) {
+            val english = snapshot.english
+            views.setTextViewText(R.id.next_label, nextLabel(currentName, english))
+            views.setTextViewText(R.id.countdown_label, if (english) "Time left" else "Kalan süre")
+            views.setTextViewText(R.id.next_name, "$nextName ${next.time}")
+            views.setTextViewText(R.id.city, snapshot.cityDisplay)
             views.setTextViewText(R.id.hijri, schedule.today()?.hijri.orEmpty())
+            fillTimesTable(context, views, snapshot, schedule, next, current)
+        } else {
+            views.setTextViewText(R.id.remaining_label, remainingLabel(nextName, snapshot.english))
             views.setTextViewText(
-                R.id.current_name,
-                current?.let { snapshot.nameOf(it.index) } ?: ""
+                R.id.summary, summary(nextName, next.time, currentName, snapshot.english)
             )
-            fillTimesTable(context, views, snapshot, schedule, next)
         }
 
         return views
     }
 
-    /** Genişletilmiş görünümde günün seçili vakitlerini alt alta dizer. */
+    /** "Akşam vaktine kalan"; adı zaten "… Vakti" olan vakitte sözcük yinelenmez. */
+    internal fun remainingLabel(name: String, english: Boolean): String =
+        if (english) "Until $name" else "${name.removeSuffix(" Vakti")} vaktine kalan"
+
+    internal fun nextLabel(current: String?, english: Boolean): String = when {
+        current.isNullOrEmpty() -> if (english) "Next prayer" else "Sıradaki vakit"
+        english -> "Now $current · next"
+        else -> "Şu an $current · sıradaki"
+    }
+
+    /** Her saat kendi vaktinin yanında: "Akşam 16:57 · Şu an İkindi". */
+    internal fun summary(
+        next: String, time: String, current: String?, english: Boolean
+    ): String = "$next $time" +
+        if (current.isNullOrEmpty()) "" else if (english) " · Now $current" else " · Şu an $current"
+
+    /** Günün seçili vakitleri: iki sütun, yukarıdan aşağıya okunur. */
     private fun fillTimesTable(
         context: Context,
         views: RemoteViews,
         snapshot: PrayerStore.Snapshot,
         schedule: PrayerSchedule,
-        next: PrayerSchedule.Entry
+        next: PrayerSchedule.Entry,
+        current: PrayerSchedule.Entry?
     ) {
-        views.removeAllViews(R.id.times_container)
+        views.removeAllViews(R.id.times_left)
+        views.removeAllViews(R.id.times_right)
         val now = System.currentTimeMillis()
-        val todayEntries = schedule.todayEntries(now)
+        val entries = schedule.todayEntries(now)
+        val split = (entries.size + 1) / 2
+        // Sistem yüksekliği sınırlıyor; sığmayan alt satır yarım görünmesin.
+        views.setViewVisibility(R.id.footer, if (split > MAX_ROWS_WITH_FOOTER) View.GONE else View.VISIBLE)
 
-        for (entry in todayEntries) {
-            val isNext = entry.index == next.index && entry.atMillis == next.atMillis
-            val past = !isNext && entry.atMillis <= now
-            // Geçmiş vakitler için ayrı düzen: rengi düzenden (tema
-            // özniteliğinden) almak açık/koyu temada da doğru sonuç veriyor.
+        entries.forEachIndexed { i, entry ->
+            // Her durumun ayrı düzeni var: rengi düzenden almak açık/koyu
+            // temada da doğru sonuç veriyor.
             val row = RemoteViews(
                 context.packageName,
-                if (past) R.layout.notification_time_row_past
-                else R.layout.notification_time_row
+                when {
+                    entry == next -> R.layout.notification_time_row_next
+                    entry == current -> R.layout.notification_time_row_current
+                    entry.atMillis <= now -> R.layout.notification_time_row_past
+                    else -> R.layout.notification_time_row
+                }
             )
-            row.setTextViewText(R.id.row_name, snapshot.nameOf(entry.index))
+            row.setTextViewText(R.id.row_name, snapshot.nameOf(entry.index).removeSuffix(" Vakti"))
             row.setTextViewText(R.id.row_time, entry.time)
-            row.setViewVisibility(R.id.row_marker, if (isNext) View.VISIBLE else View.INVISIBLE)
-            views.addView(R.id.times_container, row)
+            views.addView(if (i < split) R.id.times_left else R.id.times_right, row)
         }
     }
 }

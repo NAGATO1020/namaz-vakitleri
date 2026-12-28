@@ -4,10 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="4dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="4dp">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -22,25 +19,25 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/next_label"
+                style="@style/TextAppearance.Compat.Notification.Info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textSize="13sp"
+                tools:text="Sıradaki vakit" />
+
+            <TextView
                 android:id="@+id/next_name"
                 style="@style/TextAppearance.Compat.Notification.Title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
                 android:ellipsize="end"
-                android:textSize="20sp"
+                android:textSize="19sp"
                 android:textStyle="bold"
-                tools:text="İkindi" />
-
-            <TextView
-                android:id="@+id/current_name"
-                style="@style/TextAppearance.Compat.Notification.Info"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textSize="15sp"
-                tools:text="Öğle" />
+                tools:text="Akşam 16:57" />
         </LinearLayout>
 
         <LinearLayout
@@ -49,23 +46,27 @@
             android:orientation="vertical"
             android:gravity="end">
 
+            <TextView
+                android:id="@+id/countdown_label"
+                style="@style/TextAppearance.Compat.Notification.Info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textSize="13sp"
+                tools:text="Kalan süre" />
+
             <Chronometer
                 android:id="@+id/countdown"
                 style="@style/TextAppearance.Compat.Notification.Title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="27sp"
+                android:layout_marginStart="8dp"
+                android:maxLines="1"
+                android:fontFeatureSettings="tnum"
+                android:textSize="30sp"
                 android:textStyle="bold"
-                tools:text="3:15:04" />
-
-            <TextView
-                android:id="@+id/next_time"
-                style="@style/TextAppearance.Compat.Notification.Info"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:textSize="15sp"
-                tools:text="17:45" />
+                tools:text="1:44:42" />
         </LinearLayout>
     </LinearLayout>
 
@@ -73,18 +74,41 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingTop="2dp"
-        android:paddingBottom="6dp">
+        android:baselineAligned="false"
+        android:paddingTop="8dp">
+
+        <LinearLayout
+            android:id="@+id/times_left"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:id="@+id/times_right"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="6dp">
 
         <TextView
             android:id="@+id/city"
             style="@style/TextAppearance.Compat.Notification.Info"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:maxLines="1"
             android:ellipsize="end"
-            android:textSize="14sp"
+            android:textSize="13sp"
+            android:layout_weight="1"
             tools:text="Schönberg - Fribourg" />
 
         <TextView
@@ -92,13 +116,9 @@
             style="@style/TextAppearance.Compat.Notification.Info"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="14sp"
-            tools:text="28 SAFER 1448" />
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="13sp"
+            tools:text="19 Receb 1448" />
     </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/times_container"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical" />
 </LinearLayout>

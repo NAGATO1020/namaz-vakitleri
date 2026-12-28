@@ -1,39 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Girmiş, geçmiş bir vakit — bildirimin ikincil metin rengiyle soluk. -->
+<!-- Girmiş, geçmiş bir vakit — bildirimin metin stiliyle ama daha soluk
+     (saydamlığı bildirim çubuğu sıfırlıyor, bu yüzden renkle). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:paddingTop="1dp"
-    android:paddingBottom="1dp">
-
-    <ImageView
-        android:id="@+id/row_marker"
-        android:layout_width="4dp"
-        android:layout_height="4dp"
-        android:layout_marginEnd="6dp"
-        android:visibility="invisible"
-        android:contentDescription="@null"
-        android:src="@drawable/marker_dot" />
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
 
     <TextView
         android:id="@+id/row_name"
         style="@style/TextAppearance.Compat.Notification.Info"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
         android:maxLines="1"
         android:ellipsize="end"
-        android:textSize="16sp"
-        tools:text="Öğle" />
+        android:textSize="14sp"
+        android:textColor="@color/notification_past_text"
+        android:layout_weight="1"
+        tools:text="İkindi" />
 
     <TextView
         android:id="@+id/row_time"
         style="@style/TextAppearance.Compat.Notification.Info"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:textSize="16sp"
-        tools:text="13:48" />
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:textSize="14sp"
+        android:textColor="@color/notification_past_text"
+        android:layout_marginStart="4dp"
+        tools:text="14:44" />
 </LinearLayout>

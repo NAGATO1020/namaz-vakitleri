@@ -65,18 +65,14 @@ kendi hesabından en çok 0,1 saniye ayrılır. 2050'den sonra formül kullanıl
 
 ### Fazilet Takvimi
 
-| İstek | Döndürdüğü |
-|---|---|
-| `fazilettakvimi.com/api/cms/daily?districtId={id}&lang=1` | Dün, bugün ve yarın; 8 vakit **UTC** olarak + `bolge_saatdilimi` (IANA) |
-| `fazilettakvimi.com/api/cms/cities-by-country?districtId={ülkeId}&lang=1` | O ülkenin şehirleri |
+Site 2026 sonunda yenilendi; eski `api/cms` uçları vakit vermiyor. Vakitler
+herkese açık şehir sayfalarından okunur:
+`fazilettakvimi.com/tr/namaz-vakitleri/isvicre/fribourg/` (Türkiye'de yalnızca
+il: `…/istanbul/`). Sayfa dün, bugün ve yarını verir: yedi vakit **UTC** olarak,
+yanında IANA saat dilimi ve hicrî târih. Târih seçilemez.
 
-UTC saatler şehrin IANA saat dilimiyle yerel saate çevrilir (`01:05Z` +
-`Europe/Istanbul` = `04:05`). Târih parametresi kabul edilmiyor: `date`,
-`tarih`, `day` denendi, hepsi yok sayılıyor. `monthly-times` uç noktası var
-ama takvim ayını değil **Ramazan imsâkiyesini** döndürüyor.
-
-Ülke listesi bir API'den gelmiyor, sitenin kendi uygulamasının içinde;
-bir kez alınıp `tool/fazilet_countries.json` olarak kaydedildi.
+Sayfa yolları `assets/fazilet_cities.tsv.gz` içindedir;
+`tool/link_fazilet_pages.py` sitenin haritasından yeniler.
 
 ### Türkiye Takvimi
 

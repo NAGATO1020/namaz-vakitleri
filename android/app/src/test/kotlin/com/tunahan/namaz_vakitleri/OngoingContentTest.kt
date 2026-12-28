@@ -23,4 +23,12 @@ class OngoingContentTest {
     @Test
     fun `veri bitince bildirim kaybolmaz yenileme ister`() =
         assertSame(OngoingContent.Stale, OngoingContent.decide(snapshot(), at("2026-08-14T09:00")))
+
+    @Test
+    fun `her saat kendi vaktinin yaninda yazilir`() {
+        assertEquals("Akşam 16:57 · Şu an İkindi", OngoingNotification.summary("Akşam", "16:57", "İkindi", false))
+        assertEquals("İmsâk 06:08", OngoingNotification.summary("İmsâk", "06:08", null, false))
+        assertEquals("Akşam vaktine kalan", OngoingNotification.remainingLabel("Akşam", false))
+        assertEquals("Gece Yarısı vaktine kalan", OngoingNotification.remainingLabel("Gece Yarısı Vakti", false))
+    }
 }

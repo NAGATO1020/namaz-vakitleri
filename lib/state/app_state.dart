@@ -25,7 +25,9 @@ final cityRepositoryProvider =
     Provider<CityRepository>((ref) => CityRepository());
 
 final prayerRepositoryProvider = Provider<PrayerRepository>((ref) {
-  final repo = PrayerRepository();
+  final repo = PrayerRepository(
+    faziletPageOf: ref.read(cityRepositoryProvider).faziletPageOf,
+  );
   ref.onDispose(repo.close);
   return repo;
 });
@@ -374,7 +376,8 @@ class HomeController extends StateNotifier<HomeState> {
         place: (first.latitude, first.longitude),
         cityLocalNow: first.cityLocalNow,
         zoneName: first.zoneName,
-        cityName: first.cityName,
+        // Fazilet sayfası adı vermez; seçilen şehrin adı kalır.
+        cityName: first.cityName.isEmpty ? null : first.cityName,
         cityRegion: first.region,
       );
       if (stale()) return;
@@ -643,6 +646,9 @@ class HomeController extends StateNotifier<HomeState> {
       from,
       limit: WidgetBridge.publishedDayCount,
     );
+    final cityPage = state.settings.source == CalendarSource.fazilet
+        ? await _cities.faziletPageOf(state.settings.cityId) ?? ''
+        : '';
     if (!mounted) return;
     await WidgetBridge.publish(
       settings: state.settings,
@@ -650,6 +656,7 @@ class HomeController extends StateNotifier<HomeState> {
       zoneOffsets: state.settings.cityZone.isEmpty
           ? ''
           : CityZone.offsets(state.zone, DateTime.now()),
+      cityPage: cityPage,
     );
     await ServiceBridge.syncSchedule();
   }

@@ -21,6 +21,9 @@ import 'models/city.dart';
 /// #Almanya
 /// 12345<TAB>Berlin-Berlin
 /// ```
+///
+/// Fazilet listesinde üçüncü sütun şehrin sitedeki sayfa yoludur
+/// (`tool/link_fazilet_pages.py` ekler).
 class CityRepository {
   CityRepository();
 
@@ -62,6 +65,13 @@ class CityRepository {
     final index = await _load(_current);
     final i = index.positionOf(id);
     return i == null ? null : index.cityAt(i);
+  }
+
+  /// Şehrin fazilettakvimi.com'daki sayfa yolu (`isvicre/fribourg`).
+  Future<String?> faziletPageOf(int id) async {
+    final index = await _load(CalendarSource.fazilet);
+    final i = index.positionOf(id);
+    return i == null ? null : index.pages[i];
   }
 
   /// [query] ile eşleşen şehirleri döndürür.
@@ -112,6 +122,7 @@ class _CityIndex {
   _CityIndex({
     required this.ids,
     required this.names,
+    required this.pages,
     required this.normalized,
     required this.countryOf,
     required this.countries,
@@ -119,6 +130,9 @@ class _CityIndex {
 
   final Int32List ids;
   final List<String> names;
+
+  /// Yalnızca Fazilet listesinde dolu; ötekinde boş kalır.
+  final Map<int, String> pages;
   final List<String> normalized;
   final Uint16List countryOf;
   final List<String> countries;
@@ -145,6 +159,7 @@ _CityIndex _parseIndex(Uint8List gzipped) {
 
   final ids = <int>[];
   final names = <String>[];
+  final pages = <int, String>{};
   final normalized = <String>[];
   final countryOf = <int>[];
   final countries = <String>[];
@@ -161,7 +176,9 @@ _CityIndex _parseIndex(Uint8List gzipped) {
     if (tab <= 0 || current < 0) continue;
     final id = int.tryParse(line.substring(0, tab));
     if (id == null) continue;
-    final name = line.substring(tab + 1);
+    final second = line.indexOf('\t', tab + 1);
+    final name = line.substring(tab + 1, second < 0 ? null : second);
+    if (second > 0) pages[ids.length] = line.substring(second + 1);
     ids.add(id);
     names.add(name);
     normalized.add(normalizeForSearch(name));
@@ -171,6 +188,7 @@ _CityIndex _parseIndex(Uint8List gzipped) {
   return _CityIndex(
     ids: Int32List.fromList(ids),
     names: names,
+    pages: pages,
     normalized: normalized,
     countryOf: Uint16List.fromList(countryOf),
     countries: countries,

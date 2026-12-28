@@ -13,7 +13,7 @@ enum CalendarSource {
     cityAsset: 'assets/cities.tsv.gz',
   ),
 
-  /// Fazilet Takvimi — 8 vakit, yalnızca dün/bugün/yarın.
+  /// Fazilet Takvimi — 7 vakit, yalnızca dün/bugün/yarın.
   fazilet(
     id: 'fazilet',
     displayName: 'Fazilet Takvimi',
@@ -55,7 +55,6 @@ enum CalendarSource {
             Prayer.imsak,
             Prayer.sabah,
             Prayer.gunes,
-            Prayer.israk,
             Prayer.ogle,
             Prayer.ikindi,
             Prayer.aksam,

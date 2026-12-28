@@ -12,31 +12,35 @@ import 'prayer_source.dart';
 
 /// Fazilet Takvimi (fazilettakvimi.com) kaynağı.
 ///
-/// Uç nokta:
+/// Site 2026 sonunda yenilendi; eski `api/cms` uçları artık vakit vermiyor.
+/// Vakitler herkese açık şehir sayfalarından okunur:
 /// ```
-/// GET https://fazilettakvimi.com/api/cms/daily?districtId={cityId}&lang=1
+/// GET https://fazilettakvimi.com/tr/namaz-vakitleri/isvicre/fribourg/
 /// ```
 ///
-/// Yanıt **dün, bugün ve yarını** verir; belirli bir târih istenemez
-/// (`date`/`tarih` parametreleri yok sayılıyor). Bu yüzden Fazilet'te
-/// "bir aylık indirme" yapılamaz; uygulama her açılışta bu üç günü tazeler.
+/// Sayfa **dün, bugün ve yarını** verir; belirli bir târih istenemez. Bu yüzden
+/// Fazilet'te "bir aylık indirme" yapılamaz; uygulama her açılışta bu üç günü
+/// tazeler. Veri, sayfadaki `self.__next_f.push([1,"…"])` parçalarının içinde
+/// JSON olarak durur; parçalar herhangi bir yerden bölünebildiği için önce
+/// birleştirilir.
 ///
-/// Vakitler **UTC** olarak gelir (`2026-08-11T01:05:00Z`); şehrin yerel
-/// saatine çevirmek için yanıttaki IANA saat dilimi (`bolge_saatdilimi`,
-/// ör. `Europe/Istanbul`) kullanılır.
-///
-/// Kaynak 8 vakit veriyor: İmsak, Sabah, Güneş, İşrak, Öğle, İkindi, Akşam,
-/// Yatsı. Diğer on vakit (Dahve-i Kübrâ, Kerâhet, Asr-ı Sânî, İsfirâr-ı Şems,
-/// İştibâk-i Nücûm, İşâ-i Sânî, Gece Yarısı, Teheccüd, Seher, Kıble Sâati)
-/// bu takvimde yok.
+/// Vakitler **UTC** gelir (`2026-08-11T01:05:00Z`); yanındaki IANA saat
+/// dilimiyle şehrin yerel saatine çevrilir. Sayfa yedi vakit verir, işrak
+/// yalnızca bâzı günler bulunur.
 class FaziletSource implements PrayerSource {
-  FaziletSource({http.Client? client, this.timeout = const Duration(seconds: 20)})
-      : _client = client ?? http.Client();
+  FaziletSource({
+    required this.pageOf,
+    http.Client? client,
+    this.timeout = const Duration(seconds: 20),
+  }) : _client = client ?? http.Client();
 
-  static const String base = 'https://fazilettakvimi.com/api/cms';
+  static const String base = 'https://fazilettakvimi.com/tr/namaz-vakitleri';
 
   static const String userAgent =
-      'NamazVakitleri/1.0 (Android; fazilettakvimi.com verisi)';
+      'NamazVakitleri/2.0 (Android; fazilettakvimi.com verisi)';
+
+  /// Şehir kimliği → sayfa yolu (`isvicre/fribourg`).
+  final Future<String?> Function(int cityId) pageOf;
 
   /// JSON anahtarı → uygulamadaki vakit.
   static const Map<String, Prayer> fieldToPrayer = {
@@ -61,70 +65,86 @@ class FaziletSource implements PrayerSource {
     required int cityId,
     DateTime? date,
   }) async {
-    // `date` bilerek yok sayılıyor: uç nokta her hâlükârda üç günü döndürüyor.
-    final uri = Uri.parse('$base/daily').replace(queryParameters: {
-      'districtId': '$cityId',
-      'lang': '1',
-    });
-
-    final body = await _get(uri);
-    return parse(raw: body, cityId: cityId);
+    // `date` bilerek yok sayılıyor: sayfa her hâlükârda üç günü veriyor.
+    final page = await pageOf(cityId);
+    if (page == null || page.isEmpty) {
+      throw CityNotSupportedException(cityId, 'sitede sayfası yok');
+    }
+    return parse(raw: await _get(Uri.parse('$base/$page/')), cityId: cityId);
   }
 
-  /// Yanıtı çözer. Test edilebilmesi için ağdan ayrı tutuldu.
+  static final _chunk =
+      RegExp(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)');
+  static final _start = RegExp(r'\{"timeZone":"[^"]+","days":\[');
+
+  /// Sayfadaki `{"timeZone":…,"days":[…]}` nesnesi; yoksa `null`.
+  static Map<String, Object?>? _embedded(String html) {
+    final text = _chunk
+        .allMatches(html)
+        .map((m) => jsonDecode(m.group(1)!) as String)
+        .join();
+    final start = _start.firstMatch(text)?.start;
+    if (start == null) return null;
+    var depth = 0;
+    var quoted = false;
+    for (var i = start; i < text.length; i++) {
+      final c = text[i];
+      if (quoted) {
+        if (c == r'\') {
+          i++;
+        } else if (c == '"') {
+          quoted = false;
+        }
+      } else if (c == '"') {
+        quoted = true;
+      } else if (c == '{') {
+        depth++;
+      } else if (c == '}' && --depth == 0) {
+        return jsonDecode(text.substring(start, i + 1)) as Map<String, Object?>;
+      }
+    }
+    return null;
+  }
+
+  /// Sayfayı çözer. Test edilebilmesi için ağdan ayrı tutuldu.
   static List<PrayerFetchResult> parse({
     required String raw,
     required int cityId,
   }) {
-    final Object? decoded;
+    final Map<String, Object?>? data;
     try {
-      decoded = jsonDecode(raw);
+      data = _embedded(raw);
     } on FormatException catch (e) {
-      throw PrayerNetworkException('Fazilet yanıtı çözülemedi: ${e.message}');
+      throw PrayerServerException('Fazilet sayfası çözülemedi: ${e.message}');
     }
-    if (decoded is! Map<String, Object?>) {
-      throw PrayerNetworkException('Fazilet yanıtı beklenen biçimde değil');
-    }
-    if (decoded['success'] == false) {
-      throw CityNotSupportedException(cityId, 'sunucu success=false döndü');
+    // Sayfa yapısı değişmiş olabilir; şehri suçlamak yanıltıcı olurdu.
+    if (data == null) {
+      throw PrayerServerException('Fazilet sayfasında vakit bulunamadı');
     }
 
-    final cityName = (decoded['bolge_adi'] as String? ?? '').trim();
-    final zoneName = (decoded['bolge_saatdilimi'] as String? ?? '').trim();
-
-    final hijriByDate = <String, String>{
-      for (final entry in (decoded['takvimler'] as List? ?? const []))
-        if (entry is Map && entry['tarih'] is String)
-          entry['tarih'] as String: (entry['hicri_tarih'] as String? ?? '').trim(),
-    };
-
-    final days = decoded['vakitler'] as List? ?? const [];
-    if (days.isEmpty) {
-      throw CityNotSupportedException(cityId, 'vakit listesi boş');
-    }
+    final zoneName = data['timeZone'] as String;
     final location = CityZone.locate(zoneName);
     if (location == null) {
-      throw PrayerNetworkException('Bilinmeyen saat dilimi: $zoneName');
+      throw PrayerServerException('Bilinmeyen saat dilimi: $zoneName');
     }
 
     final results = <PrayerFetchResult>[];
-
-    for (final entry in days) {
+    for (final entry in data['days'] as List) {
       if (entry is! Map) continue;
-      final dateKey = entry['tarih'] as String?;
-      if (dateKey == null) continue;
-      final date = DateTime.tryParse(dateKey);
-      if (date == null) continue;
+      final date = DateTime.tryParse('${entry['date']}');
+      final list = entry['times'];
+      if (date == null || list is! List) continue;
 
       final times = List<String?>.filled(Prayer.values.length, null);
       var any = false;
-      fieldToPrayer.forEach((field, prayer) {
-        final local = _localTimeOf(entry[field], location);
-        if (local != null) {
-          times[prayer.index] = local;
-          any = true;
-        }
-      });
+      for (final item in list) {
+        if (item is! Map) continue;
+        final prayer = fieldToPrayer[item['key']];
+        final local = _localTimeOf(item['at'], location);
+        if (prayer == null || local == null) continue;
+        times[prayer.index] = local;
+        any = true;
+      }
       if (!any) continue;
 
       results.add(PrayerFetchResult(
@@ -132,9 +152,9 @@ class FaziletSource implements PrayerSource {
           cityId: cityId,
           date: DateTime(date.year, date.month, date.day),
           times: times,
-          hijriDate: hijriByDate[dateKey] ?? '',
+          hijriDate: (entry['hijri'] as String? ?? '').trim(),
         ),
-        cityName: cityName,
+        cityName: '',
         region: '',
         latitude: 0,
         longitude: 0,
@@ -149,17 +169,9 @@ class FaziletSource implements PrayerSource {
     return results;
   }
 
-  /// `[{"tarih":"2026-08-11T01:05:00Z","is_takdiri":false}]` → `"04:05"`
-  ///
-  /// Boş dizi gelen vakitler (bâzı şehirlerde İşrak) atlanır.
-  static String? _localTimeOf(Object? value, tz.Location location) {
-    if (value is! List || value.isEmpty) return null;
-    final first = value.first;
-    if (first is! Map) return null;
-    final raw = first['tarih'];
-    if (raw is! String) return null;
-
-    final utc = DateTime.tryParse(raw);
+  /// `"2026-08-11T01:05:00Z"` → `"04:05"`
+  static String? _localTimeOf(Object? raw, tz.Location location) {
+    final utc = raw is String ? DateTime.tryParse(raw) : null;
     if (utc == null) return null;
     final local = tz.TZDateTime.from(utc.toUtc(), location);
     return '${local.hour.toString().padLeft(2, '0')}:'
@@ -171,7 +183,7 @@ class FaziletSource implements PrayerSource {
       final response = await _client
           .get(uri, headers: const {
             'User-Agent': userAgent,
-            'Accept': 'application/json',
+            'Accept': 'text/html',
           })
           .timeout(timeout);
       if (response.statusCode == 404) {

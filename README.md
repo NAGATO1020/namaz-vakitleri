@@ -47,11 +47,17 @@ seçilir — iki kaynağın şehir kimlikleri ve hesap usûlleri farklıdır.
 ### Osmanlı Takvimi
 
 Vakitler telefonda, güneşin konumundan hesaplanır: imsâk 19°, yatsı 17°,
-temkinli (1983 öncesi usûl). Hiçbir takvimin yayınına bağlı değildir; Türkiye
-Takvimi'nin vermediği günleri de bu hesap doldurur. Şehrin temkini Türkiye
-Takvimi vakitlerinden ölçülür. Kurallar `lib/domain/prayer_calculator.dart`
-içinde. Denetim: `test/prayer_calculator_test.dart` (yayınlanmış 162 gün) ve
-`tool/check_with_jpl.py` (NASA/JPL güneş konumu; en çok 5 saniye fark).
+temkinli (1983 öncesi usûl). Hiçbir takvimin yayınına bağlı değildir. Temkin
+vakit başınadır ve Fazilet Takvimi'nin vakitlerinden ölçüldü (Fribourg 13 gün,
+İstanbul 3 gün; 137 vakitten 136'sı aynı, biri 1 dakika geç). Türkiye'de
+İstanbul'un, öbür ülkelerde Fribourg'un değerleri kullanılır.
+
+Türkiye Takvimi'nin vermediği günler de aynı açılarla, ama şehrin Türkiye
+Takvimi vakitlerinden ölçülen temkiniyle doldurulur.
+
+Kurallar `lib/domain/prayer_calculator.dart` içinde. Denetim:
+`test/prayer_calculator_test.dart` ve `tool/check_with_jpl.py` (NASA/JPL güneş
+konumu; en çok 5 saniye fark).
 
 ### Fazilet Takvimi
 

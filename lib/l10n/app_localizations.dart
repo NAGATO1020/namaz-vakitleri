@@ -665,7 +665,7 @@ abstract class AppLocalizations {
   /// No description provided for @computedRules.
   ///
   /// In tr, this message translates to:
-  /// **'Temkin, şehrin Türkiye Takvimi vakitlerinden ölçülür. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.'**
+  /// **'Temkin, Fazilet Takvimi\'nin vakitlerinden ölçüldü. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.'**
   String get computedRules;
 
   /// No description provided for @sourceOwn.

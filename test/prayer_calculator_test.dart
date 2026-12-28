@@ -93,6 +93,46 @@ void main() {
     }
   });
 
+  test('Osmanlı Takvimi Fazilet vakitleriyle uyuşur', () {
+    const order = [
+      Prayer.imsak, Prayer.sabah, Prayer.gunes, Prayer.israk, Prayer.ogle,
+      Prayer.ikindi, Prayer.asriSani, Prayer.aksam, Prayer.yatsi,
+    ];
+    final different = <String>[];
+    var compared = 0;
+    void check(String zone, double lat, double lon, Iterable<String> lines) {
+      final own = PrayerCalculator.ottoman(
+          latitude: lat, longitude: lon, zone: CityZone.locate(zone)!);
+      for (final line in lines) {
+        final parts = line.split(' ');
+        final day = own.day(1, DateTime.parse(parts.first));
+        for (var i = 0; i < order.length; i++) {
+          if (parts[i + 1] == '-') continue;
+          compared++;
+          final mine = day.timeOf(order[i]);
+          if (mine != parts[i + 1]) {
+            different.add('$zone ${parts.first} ${order[i].name} '
+                '${parts[i + 1]} -> $mine');
+          }
+        }
+      }
+    }
+
+    // Koordinatlar, uygulamanın şehir için aldığı değerler.
+    check('Europe/Zurich', 46.8, 7.15,
+        File('test/fixtures/fazilet_fribourg.txt')
+            .readAsLinesSync()
+            .where((l) => l.isNotEmpty && !l.startsWith('#')));
+    check('Europe/Istanbul', 41, 29, const [
+      '2026-08-10 04:04 04:24 06:00 - 13:20 17:12 - 20:18 22:00',
+      '2026-08-11 04:05 04:25 06:01 - 13:19 17:11 - 20:17 21:58',
+      '2026-08-12 04:07 04:27 06:02 06:52 13:19 17:10 - 20:16 21:56',
+    ]);
+    // Bilinen tek fark; bir dakika geç, yani ihtiyatlı tarafta.
+    expect(different, ['Europe/Zurich 2027-03-15 ikindi 16:01 -> 16:02']);
+    expect(compared, 137);
+  });
+
   test('yaz ve kış saati ülkenin kuralıyla uygulanır', () {
     final zurich = CityZone.locate('Europe/Zurich')!;
     final calculator =

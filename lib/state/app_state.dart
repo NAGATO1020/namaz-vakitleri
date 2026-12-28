@@ -112,6 +112,10 @@ class HomeState {
         longitude == null) {
       return null;
     }
+    if (settings.source == CalendarSource.hesap) {
+      return PrayerCalculator.ottoman(
+          latitude: latitude, longitude: longitude, zone: zone);
+    }
     return PrayerCalculator(
       latitude: latitude,
       longitude: longitude,

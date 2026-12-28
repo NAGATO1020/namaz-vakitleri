@@ -350,7 +350,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get computedRules =>
-      'Temkin is measured from the city\'s Türkiye Takvimi times. In northern cities where the sun does not sink low enough in summer, some times cannot be calculated.';
+      'Temkin was measured from Fazilet Takvimi times. In northern cities where the sun does not sink low enough in summer, some times cannot be calculated.';
 
   @override
   String get sourceOwn => '18 times · pre-1983 method, calculated offline';

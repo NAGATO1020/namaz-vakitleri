@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../core/calendar_source.dart';
 import '../core/prayer.dart';
 import '../data/models/prayer_day.dart';
 import '../data/prayer_repository.dart';
 import '../data/sources/prayer_source.dart';
+import '../domain/city_zone.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
 
@@ -21,6 +23,7 @@ class _MonthPageState extends ConsumerState<MonthPage> {
   late DateTime _month;
   List<PrayerDay> _days = const [];
   MonthDownloadProgress? _progress;
+  int _officialCount = 0;
   bool _downloading = false;
   String? _error;
 
@@ -29,16 +32,23 @@ class _MonthPageState extends ConsumerState<MonthPage> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
+    final now = ref.read(homeControllerProvider).cityDate();
     _month = DateTime(now.year, now.month);
     _loadCache();
   }
 
   Future<void> _loadCache() async {
-    final cityId = ref.read(homeControllerProvider).settings.cityId;
-    final days =
-        await ref.read(prayerRepositoryProvider).monthFromCache(cityId, _month);
-    if (mounted) setState(() => _days = days);
+    final home = ref.read(homeControllerProvider);
+    final cityId = home.settings.cityId;
+    final month = _month;
+    final official =
+        await ref.read(prayerRepositoryProvider).monthFromCache(cityId, month);
+    // Hızlı ay değişiminde geç gelen eski ay yenisinin üstüne yazmasın.
+    if (!mounted || month != _month) return;
+    setState(() {
+      _officialCount = official.length;
+      _days = home.complete(official, month, _daysInMonth);
+    });
   }
 
   void _shiftMonth(int delta) {
@@ -69,7 +79,11 @@ class _MonthPageState extends ConsumerState<MonthPage> {
               if (mounted) setState(() => _progress = p);
             },
           );
+      if (!mounted) return;
       await _loadCache();
+      // İnen günler bildirim ve widget'lara da ulaşsın.
+      if (!mounted) return;
+      await ref.read(homeControllerProvider.notifier).publish();
       if (!mounted) return;
       setState(() => _downloading = false);
       final message = result.failed > 0
@@ -77,6 +91,12 @@ class _MonthPageState extends ConsumerState<MonthPage> {
           : l10n.monthDownloaded(result.total);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+    } on CalendarNotPublishedException {
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _error = l10n.errorNotPublished;
+      });
     } on CityNotSupportedException {
       if (!mounted) return;
       setState(() {
@@ -97,7 +117,8 @@ class _MonthPageState extends ConsumerState<MonthPage> {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final settings = ref.watch(homeControllerProvider).settings;
+    final home = ref.watch(homeControllerProvider);
+    final settings = home.settings;
 
     return Scaffold(
       appBar: AppBar(
@@ -161,9 +182,9 @@ class _MonthPageState extends ConsumerState<MonthPage> {
                 ],
               ),
             )
-          else
+          else if (settings.source != CalendarSource.hesap)
             _DownloadBar(
-              cached: _days.length,
+              cached: _officialCount,
               total: _daysInMonth,
               downloading: _downloading,
               progress: _progress,
@@ -175,6 +196,17 @@ class _MonthPageState extends ConsumerState<MonthPage> {
               child: Text(_error!,
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.error)),
+            ),
+          if (_days.any((d) => d.computed))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Text(
+                settings.source == CalendarSource.hesap
+                    ? l10n.computedOwn
+                    : l10n.computedMonth,
+                style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant),
+              ),
             ),
           const Divider(height: 1),
           Expanded(
@@ -194,6 +226,8 @@ class _MonthPageState extends ConsumerState<MonthPage> {
                     days: _days,
                     visible: settings.effectiveVisiblePrayers,
                     locale: locale,
+                    today: home.cityDate(),
+                    markComputed: settings.source != CalendarSource.hesap,
                   ),
           ),
         ],
@@ -274,18 +308,23 @@ class _MonthTable extends StatelessWidget {
     required this.days,
     required this.visible,
     required this.locale,
+    required this.today,
+    required this.markComputed,
   });
 
   final List<PrayerDay> days;
   final Set<Prayer> visible;
   final String locale;
+  final DateTime today;
+
+  /// Hesaplanan günlere yıldız konsun mu.
+  final bool markComputed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final columns = Prayer.values.where(visible.contains).toList();
-    final today = DateTime.now();
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -306,13 +345,14 @@ class _MonthTable extends StatelessWidget {
             for (final day in days)
               DataRow(
                 color: WidgetStateProperty.resolveWith((_) =>
-                    _isSameDay(day.date, today)
+                    day.date.isSameDay(today)
                         ? theme.colorScheme.primaryContainer
                             .withValues(alpha: 0.4)
                         : null),
                 cells: [
                   DataCell(Text(
-                    DateFormat.MEd(locale).format(day.date),
+                    '${DateFormat.MEd(locale).format(day.date)}'
+                    '${markComputed && day.computed ? ' *' : ''}',
                     style: theme.textTheme.bodySmall
                         ?.copyWith(fontWeight: FontWeight.w600),
                   )),
@@ -330,7 +370,4 @@ class _MonthTable extends StatelessWidget {
       ),
     );
   }
-
-  static bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
 }

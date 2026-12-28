@@ -52,7 +52,8 @@ class _CitySearchPageState extends ConsumerState<CitySearchPage> {
     setState(() => _searching = true);
     _debounce = Timer(const Duration(milliseconds: 250), () async {
       final found = await ref.read(cityRepositoryProvider).search(value);
-      if (!mounted) return;
+      // Bu arada metin değiştiyse sonuç eski aramanındır.
+      if (!mounted || value != _controller.text) return;
       setState(() {
         _results = found;
         _searching = false;
@@ -60,9 +61,10 @@ class _CitySearchPageState extends ConsumerState<CitySearchPage> {
     });
   }
 
-  Future<void> _select(City city) async {
-    await ref.read(homeControllerProvider.notifier).setCity(city);
-    if (mounted) Navigator.of(context).pop();
+  void _select(City city) {
+    // Ağ beklenmez; vakitler ana ekranda yüklenir.
+    unawaited(ref.read(homeControllerProvider.notifier).setCity(city));
+    Navigator.of(context).pop();
   }
 
   @override

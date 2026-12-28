@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../core/calendar_source.dart';
 import '../core/prayer.dart';
@@ -14,7 +15,9 @@ import '../data/models/prayer_day.dart';
 import '../data/models/settings.dart';
 import '../data/prayer_repository.dart';
 import '../data/sources/prayer_source.dart';
+import '../domain/city_zone.dart';
 import '../domain/next_prayer.dart';
+import '../domain/prayer_calculator.dart';
 import '../platform/service_bridge.dart';
 import '../platform/widget_bridge.dart';
 
@@ -64,6 +67,7 @@ final homeControllerProvider =
 class HomeState {
   const HomeState({
     required this.settings,
+    this.deviceZone = '',
     this.yesterday,
     this.today,
     this.tomorrow,
@@ -74,6 +78,10 @@ class HomeState {
   });
 
   final AppSettings settings;
+
+  /// Telefonun saat dilimi; şehrinki henüz bilinmiyorsa kullanılır.
+  final String deviceZone;
+
   final PrayerDay? yesterday;
   final PrayerDay? today;
   final PrayerDay? tomorrow;
@@ -89,29 +97,80 @@ class HomeState {
   /// Bugünün verisi ağdan değil, önbellekten geliyor.
   final bool usingCache;
 
-  bool get hasData => today != null && !today!.isUnavailable;
+  /// Şehrin saat dilimi. Hesapların tamamı bununla yapılır.
+  tz.Location get zone =>
+      CityZone.locate(settings.cityZone) ??
+      CityZone.locate(deviceZone) ??
+      CityZone.locate(CityZone.fixedId(DateTime.now().timeZoneOffset))!;
 
-  /// Şehrin saat dilimine göre "şimdi".
-  DateTime cityNow([DateTime? deviceNow]) =>
-      (deviceNow ?? DateTime.now()).add(settings.cityOffset);
-
-  NextPrayerInfo? nextPrayer([DateTime? deviceNow]) {
-    final day = today;
-    if (day == null || day.isUnavailable) return null;
-    return NextPrayerCalculator.compute(
-      cityNow: cityNow(deviceNow),
-      today: day,
-      yesterday: yesterday,
-      tomorrow: tomorrow,
-      candidates: settings.effectiveVisiblePrayers,
+  /// Şehrin vakitlerini hesaplar; koordinat henüz bilinmiyorsa ya da kaynak
+  /// vermiyorsa (Fazilet) `null`.
+  PrayerCalculator? get calculator {
+    final latitude = settings.cityLatitude, longitude = settings.cityLongitude;
+    if (settings.source == CalendarSource.fazilet ||
+        latitude == null ||
+        longitude == null) {
+      return null;
+    }
+    return PrayerCalculator(
+      latitude: latitude,
+      longitude: longitude,
+      zone: zone,
+      temkin: settings.cityTemkin,
     );
   }
 
+  /// [official] içindeki günleri seçili takvime göre tamamlar.
+  ///
+  /// Türkiye Takvimi'nde yalnızca eksik günler hesaplanır. Kendi takvimimizde
+  /// bütün günler hesaplanır; hesaplanamayan vakit (kuzeyde güneşin yeterince
+  /// alçalmadığı geceler) varsa resmî takvimden alınır.
+  List<PrayerDay> complete(
+      List<PrayerDay> official, DateTime from, int count) {
+    final calculator = this.calculator;
+    if (calculator == null) return official;
+    final known = {for (final d in official) PrayerDay.dateKey(d.date): d};
+    return [
+      for (var i = 0; i < count; i++)
+        _completed(calculator, known[PrayerDay.dateKey(from.addDays(i))],
+            from.addDays(i)),
+    ];
+  }
+
+  PrayerDay _completed(
+      PrayerCalculator calculator, PrayerDay? official, DateTime date) {
+    if (official != null && settings.source != CalendarSource.hesap) {
+      return official;
+    }
+    final day = calculator.day(settings.cityId, date);
+    if (official == null) return day;
+    return PrayerDay(
+      cityId: day.cityId,
+      date: day.date,
+      times: [
+        for (final p in Prayer.values) day.timeOf(p) ?? official.timeOf(p),
+      ],
+      hijriDate: official.hijriDate,
+      computed: true,
+    );
+  }
+
+  /// Şehirde bugün hangi gün.
+  DateTime cityDate([DateTime? now]) =>
+      CityZone.dateIn(zone, now ?? DateTime.now());
+
+  NextPrayerInfo? nextPrayer([DateTime? now]) => NextPrayerCalculator.compute(
+        now: now ?? DateTime.now(),
+        zone: zone,
+        today: today,
+        yesterday: yesterday,
+        tomorrow: tomorrow,
+        candidates: settings.effectiveVisiblePrayers,
+      );
+
   HomeState copyWith({
     AppSettings? settings,
-    PrayerDay? yesterday,
-    PrayerDay? today,
-    PrayerDay? tomorrow,
+    String? deviceZone,
     bool? loading,
     Object? error,
     bool clearError = false,
@@ -120,21 +179,40 @@ class HomeState {
   }) =>
       HomeState(
         settings: settings ?? this.settings,
-        yesterday: yesterday ?? this.yesterday,
-        today: today ?? this.today,
-        tomorrow: tomorrow ?? this.tomorrow,
+        deviceZone: deviceZone ?? this.deviceZone,
+        yesterday: yesterday,
+        today: today,
+        tomorrow: tomorrow,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
         usingCache: usingCache ?? this.usingCache,
         holyDays: holyDays ?? this.holyDays,
       );
 
+  /// Üç günü **birlikte** değiştirir; elde olmayan gün boşalır, eskisi kalmaz.
+  HomeState withDays({
+    required PrayerDay? yesterday,
+    required PrayerDay? today,
+    required PrayerDay? tomorrow,
+  }) =>
+      HomeState(
+        settings: settings,
+        deviceZone: deviceZone,
+        yesterday: yesterday,
+        today: today,
+        tomorrow: tomorrow,
+        loading: loading && today == null,
+        error: error,
+        usingCache: usingCache,
+        holyDays: holyDays,
+      );
+
   /// Bugüne düşen mübârek gün (yoksa null).
-  HolyDay? get todayHolyDay => holyDays.on(DateTime.now());
+  HolyDay? get todayHolyDay => holyDays.on(cityDate());
 
   /// Bugünden sonraki mübârek günler.
   List<HolyDay> upcomingHolyDays({int count = 4}) =>
-      holyDays.upcoming(DateTime.now(), count: count);
+      holyDays.upcoming(cityDate(), count: count);
 }
 
 class HomeController extends StateNotifier<HomeState> {
@@ -144,170 +222,331 @@ class HomeController extends StateNotifier<HomeState> {
   final PrayerRepository _repository;
   final HolyDaysRepository _holyDays;
   final CityRepository _cities;
+
+  /// İnternetsiz geçen günler için önden indirilen gün sayısı.
+  static const int _aheadDays = 10;
+
+  /// Uygulama öne geldiğinde bundan eski veri yeniden istenir.
+  static const Duration _staleAfter = Duration(hours: 1);
+
   SharedPreferences? _prefs;
+  Timer? _dayTimer;
+  DateTime? _lastRefresh;
+
+  /// Yazma işleri sırayla yürür; eski ayar yenisinin üstüne yazılmaz.
+  Future<void> _writes = Future.value();
+
+  /// Şehir ya da kaynak değişince artar; önceki seçimin geç gelen yanıtları
+  /// bununla ayıklanır.
+  int _selection = 0;
+
+  /// Ekrandaki günlerin yüklendiği târih.
+  DateTime? _loadedDate;
+
+  @override
+  void dispose() {
+    _dayTimer?.cancel();
+    super.dispose();
+  }
 
   /// Açılışta: ayarları oku, önbellekteki vakitleri göster, sonra ağdan tazele.
   Future<void> load() async {
-    _prefs = await SharedPreferences.getInstance();
+    final prefs = _prefs = await SharedPreferences.getInstance();
+    final deviceZone = await ServiceBridge.deviceTimeZone();
+    if (!mounted) return;
     final settings = AppSettings.fromPrefs({
-      for (final key in _prefs!.getKeys()) key: _prefs!.get(key),
+      for (final key in prefs.getKeys()) key: prefs.get(key),
     });
-    state = state.copyWith(settings: settings);
+    state = state.copyWith(settings: settings, deviceZone: deviceZone);
     _cities.source = settings.source;
+    // Gece yarısı geçince (uygulama açıkken bile) gün değişsin.
+    _dayTimer = Timer.periodic(const Duration(seconds: 20), (_) => checkDay());
 
-    await _loadFromCache(settings);
+    await _repository.storeMissing(await WidgetBridge.readDays(settings));
+    if (!mounted) return;
+    await _loadDays();
     if (settings.source.hasHolyDays) unawaited(_loadHolyDays());
     await refresh();
   }
 
-  Future<void> _loadFromCache(AppSettings settings) async {
-    final window = await _repository.window(settings.cityId, DateTime.now());
-    state = state.copyWith(
-      yesterday: window.yesterday,
-      today: window.today,
-      tomorrow: window.tomorrow,
-      loading: window.today == null,
-      usingCache: window.today != null,
-    );
+  /// Şehirde gün değiştiyse vakitleri yeni güne taşır.
+  Future<void> checkDay() async {
+    final loaded = _loadedDate;
+    if (!mounted || loaded == null || loaded.isSameDay(state.cityDate())) {
+      return;
+    }
+    final yearChanged = loaded.year != state.cityDate().year;
+    await _loadDays();
+    if (yearChanged && state.settings.source.hasHolyDays) {
+      unawaited(_loadHolyDays());
+    }
+    await refresh();
   }
 
-  /// Bugünü ağdan tazeler; şehir künyesini ve saat dilimi farkını da günceller.
+  /// Uygulama öne geldi: telefonun saat dilimi ya da gün değişmiş olabilir.
+  Future<void> onResumed() async {
+    if (_prefs == null) return; // ilk yükleme sürüyor
+    final deviceZone = await ServiceBridge.deviceTimeZone();
+    if (!mounted) return;
+    if (deviceZone != state.deviceZone) {
+      state = state.copyWith(deviceZone: deviceZone);
+    }
+    await checkDay();
+    final last = _lastRefresh;
+    final now = DateTime.now();
+    if (last == null || now.isBefore(last) || now.difference(last) > _staleAfter) {
+      await refresh();
+    } else {
+      await ServiceBridge.syncSchedule();
+    }
+  }
+
+  Future<void> _loadDays() async {
+    final selection = _selection;
+    final date = state.cityDate();
+    final window = await _repository.window(state.settings.cityId, date);
+    if (!mounted || selection != _selection) return;
+    final days = {
+      for (final day in state.complete(
+        [?window.yesterday, ?window.today, ?window.tomorrow],
+        date.addDays(-1),
+        3,
+      ))
+        PrayerDay.dateKey(day.date): day,
+    };
+    PrayerDay? on(int offset) => days[PrayerDay.dateKey(date.addDays(offset))];
+    _loadedDate = date;
+    state = state
+        .withDays(yesterday: on(-1), today: on(0), tomorrow: on(1))
+        .copyWith(usingCache: on(0) != null);
+  }
+
+  /// Bugünü ağdan tazeler; şehrin künyesini ve saat dilimini de günceller.
   Future<void> refresh() async {
-    final settings = state.settings;
-    if (settings.cityId <= 0) {
+    final selection = _selection;
+    final source = state.settings.source;
+    final cityId = state.settings.cityId;
+    if (cityId <= 0) {
       // Kaynak yeni değişti, şehir henüz seçilmedi.
       state = state.copyWith(loading: false, clearError: true);
       return;
     }
+    if (state.today == null) state = state.copyWith(loading: true);
+    bool stale() => !mounted || selection != _selection;
+
     try {
-      final fresh =
-          await _repository.refreshToday(settings.source, settings.cityId);
-      if (fresh == null) {
-        state = state.copyWith(loading: false);
-        return;
+      final results = await _repository.refresh(source, cityId, state.cityDate());
+      if (stale()) return;
+      final first = results.first;
+      await _learnCity(
+        place: (first.latitude, first.longitude),
+        cityLocalNow: first.cityLocalNow,
+        zoneName: first.zoneName,
+        cityName: first.cityName,
+        cityRegion: first.region,
+      );
+      if (stale()) return;
+      _lastRefresh = DateTime.now();
+      state = state.copyWith(clearError: true);
+      await _loadDays();
+      if (stale()) return;
+      if (state.today == null) {
+        // Dilim yeni öğrenildi ve şehirde gün farklıymış: o günü de iste.
+        await _repository.refresh(source, cityId, state.cityDate());
+        if (stale()) return;
+        await _loadDays();
+        if (stale()) return;
       }
-
-      final updated = settings.copyWith(
-        cityName: fresh.cityName,
-        cityRegion: fresh.region,
-        cityOffsetMinutes: fresh.offset.inMinutes,
-      );
-      await _persist(updated);
-
-      // Yarını da sessizce çekelim ki gece geri sayımı kesilmesin.
-      // (Fazilet zaten üç günü birden verdiği için orada bu bir daha
-      // istek atmaz — yarın önbellekte olur.)
-      unawaited(_ensureTomorrow(settings.source, settings.cityId));
-      // Ay sonuna yaklaştıysak gelecek ayı da arka planda indirelim.
-      unawaited(_prefetchNextMonth(settings.source, settings.cityId));
-      // Bir aydan eski kayıtlar yer kaplamasın.
-      unawaited(_repository.pruneOldDays());
-
-      final window = await _repository.window(settings.cityId, DateTime.now());
-      state = state.copyWith(
-        settings: updated,
-        yesterday: window.yesterday,
-        today: fresh.day,
-        tomorrow: window.tomorrow,
-        loading: false,
-        usingCache: false,
-        clearError: true,
-      );
-    } on CityNotSupportedException catch (e) {
-      state = state.copyWith(loading: false, error: e);
+      state = state.copyWith(loading: false, usingCache: false);
     } catch (e) {
-      // Ağ yoksa önbellekteki veriyle devam; veri varsa hata sadece bir
-      // şerit olarak görünür, ekran boş kalmaz.
-      state = state.copyWith(
-        loading: false,
-        error: e,
-        usingCache: state.today != null,
+      if (stale()) return;
+      debugPrint('Yenileme başarısız: $e');
+      // Sunucu vakti yayınlamamış olsa da şehrin yerini bildirir; vakit
+      // buradan hesaplanır.
+      final place = switch (e) {
+        CalendarNotPublishedException(:final place) => place,
+        CityNotSupportedException(:final place) => place,
+        _ => null,
+      };
+      if (place != null) await _learnCity(place: place);
+      if (stale()) return;
+      await _loadDays();
+      if (stale()) return;
+      final covered = state.today != null &&
+          (place != null || state.settings.source == CalendarSource.hesap);
+      // Veri varsa hata yalnızca bir şerit olarak görünür.
+      state = covered
+          ? state.copyWith(loading: false, clearError: true, usingCache: false)
+          : state.copyWith(
+              loading: false, error: e, usingCache: state.today != null);
+    }
+    await publish();
+    if (state.error == null) unawaited(_fillAhead(selection, source, cityId));
+  }
+
+  /// Sunucunun şehir hakkında bildirdiklerini ayarlara işler.
+  Future<void> _learnCity({
+    required (double, double) place,
+    DateTime? cityLocalNow,
+    String zoneName = '',
+    String? cityName,
+    String? cityRegion,
+  }) async {
+    final cityId = state.settings.cityId;
+    final hasPlace = state.settings.source != CalendarSource.fazilet;
+    var zone = zoneName;
+    var country = state.settings.cityCountry;
+    if (zone.isEmpty) {
+      final city = await _cities.byId(cityId);
+      if (!mounted || cityId != state.settings.cityId) return;
+      // 1.x sürümünden gelen kurulumda ülke kayıtlı değil.
+      country = city?.country ?? country;
+      final now = DateTime.now();
+      zone = CityZone.resolve(
+        country: country,
+        region: city?.province ?? '',
+        offset: cityLocalNow == null
+            ? null
+            : CityZone.observedOffset(cityLocalNow, now),
+        now: now,
+        current: state.settings.cityZone,
+        latitude: place.$1,
+        longitude: place.$2,
       );
     }
-    await _pushToWidgets();
+    // Ayarlar beklerken değişmiş olabilir: güncel hâlin üstüne yazılır.
+    await _persist(state.settings.copyWith(
+      cityName: cityName,
+      cityRegion: cityRegion,
+      cityCountry: country,
+      cityZone: zone.isEmpty ? null : zone,
+      cityLatitude: hasPlace ? place.$1 : null,
+      cityLongitude: hasPlace ? place.$2 : null,
+    ));
+    await _calibrate();
   }
 
-  Future<void> _ensureTomorrow(CalendarSource source, int cityId) async {
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+  /// Temkini eldeki resmî günlerden ölçer.
+  Future<void> _calibrate() async {
+    final settings = state.settings;
+    final latitude = settings.cityLatitude, longitude = settings.cityLongitude;
+    if (latitude == null || longitude == null) return;
+    final days = await _repository.upcomingFromCache(
+        settings.cityId, state.cityDate().addDays(-10),
+        limit: 21);
+    if (!mounted || settings.cityId != state.settings.cityId) return;
+    final temkin = PrayerCalculator.calibrate(
+      latitude: latitude,
+      longitude: longitude,
+      zone: state.zone,
+      official: days,
+    );
+    if (temkin == null || temkin == state.settings.cityTemkin) return;
+    await _persist(state.settings.copyWith(cityTemkin: temkin));
+  }
+
+  /// Önümüzdeki günleri sessizce indirir ki internet kesilince de bildirimler
+  /// sürsün; ay sonuna yaklaşıldıysa gelecek ayı da tamamlar.
+  Future<void> _fillAhead(int selection, CalendarSource source, int cityId) async {
+    bool stale() => !mounted || selection != _selection;
     try {
-      final day = await _repository.day(source, cityId, tomorrow);
-      if (day != null && mounted) state = state.copyWith(tomorrow: day);
-    } catch (_) {
-      // Yarın gelmezse sorun değil; bugünün vakitleri yeterli.
+      await _repository.pruneOldDays(now: state.cityDate());
+      if (source.supportsArbitraryDate) {
+        for (var i = 1; i <= _aheadDays; i++) {
+          if (stale()) return;
+          await _repository.day(source, cityId, state.cityDate().addDays(i));
+        }
+        if (stale()) return;
+        if (source != CalendarSource.hesap) {
+          await _repository.ensureNextMonth(source, cityId,
+              now: state.cityDate());
+        }
+      }
+    } catch (e) {
+      debugPrint('Önden indirme yarım kaldı: $e');
     }
+    if (stale()) return;
+    await _calibrate();
+    if (stale()) return;
+    await _loadDays();
+    if (stale()) return;
+    if (state.error == null) state = state.copyWith(usingCache: false);
+    await publish();
   }
 
-  /// Mübârek günleri yükler: önce veritabanından, yoksa turktakvim'den çekip
-  /// saklar. Yıl değiştiğinde kendiliğinden tazelenir.
+  /// Mübârek günleri yükler: önce veritabanından, yoksa turktakvim'den.
   Future<void> _loadHolyDays() async {
-    final year = DateTime.now().year;
+    final year = state.cityDate().year;
     final stored = await _repository.holyDays(year);
-    if (stored.isNotEmpty && mounted) {
-      state = state.copyWith(holyDays: stored);
-    }
-
+    if (!mounted) return;
+    if (stored.isNotEmpty) state = state.copyWith(holyDays: stored);
     final fetched = await _holyDays.forYear(year, stored: stored);
     if (fetched.isEmpty || identical(fetched, stored)) return;
     await _repository.storeHolyDays(fetched);
-    if (mounted) state = state.copyWith(holyDays: fetched);
-  }
-
-  /// Ay sonuna yaklaşıldıysa gelecek ayı sessizce indirir; böylece ay
-  /// değiştiğinde internet olmasa bile vakitler elde olur.
-  Future<void> _prefetchNextMonth(CalendarSource source, int cityId) async {
-    try {
-      await _repository.ensureNextMonth(source, cityId);
-    } catch (_) {
-      // Arka plan kolaylığı — başarısızlığı kullanıcıya taşımıyoruz.
+    if (mounted && state.settings.source.hasHolyDays) {
+      state = state.copyWith(holyDays: fetched);
     }
   }
 
   // --- ayar değiştiricileri ---
 
   Future<void> setCity(City city) async {
-    final updated = state.settings.copyWith(
-      cityId: city.id,
-      cityName: city.shortName,
-      cityRegion: city.province,
-      cityOffsetMinutes: 0,
-    );
-    await _persist(updated);
+    _selection++;
     state = HomeState(
-        settings: updated, loading: true, holyDays: state.holyDays);
-    await _loadFromCache(updated);
+      settings: state.settings.copyWith(
+        cityId: city.id,
+        cityName: city.shortName,
+        cityRegion: city.province,
+        cityCountry: city.country,
+        // Çoğu şehirde dilim ağ beklenmeden bilinir.
+        cityZone: CityZone.resolve(
+          country: city.country,
+          region: city.province,
+          offset: null,
+          now: DateTime.now(),
+        ),
+        clearPlace: true,
+      ),
+      deviceZone: state.deviceZone,
+      holyDays: state.holyDays,
+    );
+    await _loadDays();
+    await _persist(state.settings);
     await refresh();
   }
 
   /// Takvim kaynağını değiştirir.
   ///
-  /// Önceki kaynağın indirdiği bütün vakitler silinir: iki takvim aynı vakti
-  /// farklı usûlle hesaplıyor, karışmaları yanlış vakit göstermeye yol açar.
-  /// Şehir kimlikleri de uyuşmadığı için şehir seçimi sıfırlanır ve kullanıcı
-  /// yeni kaynağın listesinden şehrini seçer.
+  /// İki takvim aynı vakti farklı usûlle hesapladığı ve şehir kimlikleri
+  /// uyuşmadığı için indirilen vakitler silinir, şehir yeniden seçilir.
   Future<void> setSource(CalendarSource source) async {
     if (source == state.settings.source) return;
-
-    await _repository.clearAllDays();
-
-    final updated = state.settings.copyWith(
-      source: source,
-      cityId: 0,
-      cityName: '',
-      cityRegion: '',
-      cityOffsetMinutes: 0,
-    );
-    await _persist(updated);
+    _selection++;
     _cities.source = source;
-
+    if (source.sharesCitiesWith(state.settings.source)) {
+      // Aynı şehirler, aynı resmî günler; yalnızca gösterilen vakit değişir.
+      await _persist(state.settings.copyWith(source: source));
+      await _loadDays();
+      await refresh();
+      return;
+    }
     state = HomeState(
-      settings: updated,
+      settings: state.settings.copyWith(
+        source: source,
+        cityId: 0,
+        cityName: '',
+        cityRegion: '',
+        cityCountry: '',
+        cityZone: '',
+        clearPlace: true,
+      ),
+      deviceZone: state.deviceZone,
       loading: false,
-      holyDays: source.hasHolyDays ? state.holyDays : const [],
     );
+    await _repository.clearAllDays();
+    await _persist(state.settings);
+    if (source.hasHolyDays) unawaited(_loadHolyDays());
   }
-
-  /// Kaynak değiştikten sonra şehir seçilmemiş durumu.
-  bool get needsCity => state.settings.cityId <= 0;
 
   Future<void> setThemeMode(ThemeMode mode) =>
       _persist(state.settings.copyWith(themeMode: mode));
@@ -315,20 +554,19 @@ class HomeController extends StateNotifier<HomeState> {
   Future<void> setLanguage(String? code) => _persist(
       state.settings.copyWith(languageCode: code, clearLanguage: code == null));
 
-  Future<void> toggleVisible(Prayer prayer) {
-    final next = {...state.settings.visiblePrayers};
-    next.contains(prayer) ? next.remove(prayer) : next.add(prayer);
-    return _persist(state.settings.copyWith(visiblePrayers: next));
-  }
+  Future<void> toggleVisible(Prayer prayer) => _persist(state.settings
+      .copyWith(visiblePrayers: _toggled(state.settings.visiblePrayers, prayer)));
 
   Future<void> setVisible(Set<Prayer> prayers) =>
       _persist(state.settings.copyWith(visiblePrayers: prayers));
 
-  Future<void> toggleNotify(Prayer prayer) {
-    final next = {...state.settings.notifyPrayers};
-    next.contains(prayer) ? next.remove(prayer) : next.add(prayer);
-    return _persist(state.settings.copyWith(notifyPrayers: next));
-  }
+  Future<void> toggleNotify(Prayer prayer) => _persist(state.settings
+      .copyWith(notifyPrayers: _toggled(state.settings.notifyPrayers, prayer)));
+
+  static Set<Prayer> _toggled(Set<Prayer> current, Prayer prayer) =>
+      current.contains(prayer)
+          ? current.difference({prayer})
+          : {...current, prayer};
 
   Future<void> setNotificationsEnabled(bool value) =>
       _persist(state.settings.copyWith(notificationsEnabled: value));
@@ -339,40 +577,48 @@ class HomeController extends StateNotifier<HomeState> {
   Future<void> setShowSeconds(bool value) =>
       _persist(state.settings.copyWith(showSecondsInCountdown: value));
 
-  Future<void> _persist(AppSettings settings) async {
+  Future<void> _persist(AppSettings settings) {
     state = state.copyWith(settings: settings);
-    final prefs = _prefs ??= await SharedPreferences.getInstance();
-    for (final entry in settings.toPrefs().entries) {
-      final value = entry.value;
-      if (value is int) await prefs.setInt(entry.key, value);
-      if (value is bool) await prefs.setBool(entry.key, value);
-      if (value is String) await prefs.setString(entry.key, value);
-    }
-    await _pushToWidgets();
+    return _writes = _writes.then((_) async {
+      final prefs = _prefs ??= await SharedPreferences.getInstance();
+      if (!mounted) return;
+      for (final entry in state.settings.toPrefs().entries) {
+        final value = entry.value;
+        if (value is int) await prefs.setInt(entry.key, value);
+        if (value is bool) await prefs.setBool(entry.key, value);
+        if (value is String) await prefs.setString(entry.key, value);
+      }
+      await _publishNow();
+    }).catchError((Object e) {
+      debugPrint('Ayarlar yazılamadı: $e');
+    });
   }
 
-  /// Widget'lar ve kalıcı bildirim aynı veriyi native taraftan okur.
-  ///
-  /// Önce veriyi yayınlar, sonra native tarafa "alarmları ve bildirimi
-  /// yeniden kur" der — sıra önemli, aksi hâlde eski veriyle kurulur.
-  Future<void> _pushToWidgets() async {
-    if (state.today == null) return;
-    // Elde ne varsa yazıyoruz: uygulama günlerce açılmasa da bildirim
-    // önbellekteki günlerle çalışmaya devam etsin.
-    final days = await _repository.upcomingFromCache(
+  /// Eldeki günleri ve ayarları native tarafa verir; bildirim, alarmlar ve
+  /// widget'lar oradan çalışır.
+  Future<void> publish() =>
+      _writes = _writes.then((_) => _publishNow()).catchError((Object e) {
+        debugPrint('Yayınlanamadı: $e');
+      });
+
+  Future<void> _publishNow() async {
+    if (!mounted) return;
+    await _repository.storeMissing(await WidgetBridge.readDays(state.settings));
+    if (!mounted) return;
+    final from = state.cityDate().addDays(-1);
+    final official = await _repository.upcomingFromCache(
       state.settings.cityId,
-      DateTime.now().subtract(const Duration(days: 1)),
+      from,
       limit: WidgetBridge.publishedDayCount,
     );
+    if (!mounted) return;
     await WidgetBridge.publish(
       settings: state.settings,
-      days: days.isEmpty ? [state.today!] : days,
+      days: state.complete(official, from, WidgetBridge.publishedDayCount),
+      zoneOffsets: state.settings.cityZone.isEmpty
+          ? ''
+          : CityZone.offsets(state.zone, DateTime.now()),
     );
-    if (state.settings.notificationsEnabled ||
-        state.settings.persistentNotification) {
-      await ServiceBridge.syncSchedule();
-    } else {
-      await ServiceBridge.cancelAll();
-    }
+    await ServiceBridge.syncSchedule();
   }
 }

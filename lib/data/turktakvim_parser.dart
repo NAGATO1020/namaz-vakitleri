@@ -83,13 +83,21 @@ class TurktakvimParser {
       region: region.trim(),
       latitude: _coordinate(f[1], f[2], f[3]),
       longitude: _coordinate(f[4], f[5], f[6]),
-      cityLocalNow: _parseCityLocalNow(localNowRaw) ?? DateTime.now(),
+      cityLocalNow: _parseCityLocalNow(localNowRaw),
     );
+  }
+
+  /// Vakitsiz yanıttan (`Schönberg;46;48;N;7;11;E;`) koordinat.
+  static (double, double)? placeOf(String body) {
+    final f = body.trim().split(';');
+    if (f.length < 7 || double.tryParse(f[1]) == null) return null;
+    return (_coordinate(f[1], f[2], f[3]), _coordinate(f[4], f[5], f[6]));
   }
 
   /// "03:59" → "03:59"; boş/bozuk değerler → null.
   static String? _cleanTime(String value) {
-    final v = value.trim();
+    // "*23:55": güneşin yeterince alçalmadığı gecelerde takdirî vakit.
+    final v = value.trim().replaceFirst('*', '');
     if (v.length != 5 || v[2] != ':') return null;
     final h = int.tryParse(v.substring(0, 2));
     final m = int.tryParse(v.substring(3));

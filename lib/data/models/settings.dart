@@ -11,7 +11,11 @@ class AppSettings {
     this.cityId = defaultCityId,
     this.cityName = 'Schönberg',
     this.cityRegion = 'Fribourg',
-    this.cityOffsetMinutes = 0,
+    this.cityCountry = '',
+    this.cityZone = '',
+    this.cityLatitude,
+    this.cityLongitude,
+    this.cityTemkin,
     this.themeMode = ThemeMode.system,
     this.languageCode,
     this.visiblePrayers = const {},
@@ -31,9 +35,18 @@ class AppSettings {
   final String cityName;
   final String cityRegion;
 
-  /// Şehrin yerel saati ile cihaz saati arasındaki fark (dakika).
-  /// Vakitler şehrin saatiyle geldiği için geri sayım bununla düzeltilir.
-  final int cityOffsetMinutes;
+  /// Şehir listesindeki ülke adı — saat dilimini bulmak için.
+  final String cityCountry;
+
+  /// Şehrin IANA saat dilimi; henüz bilinmiyorsa boş (bkz. `CityZone`).
+  final String cityZone;
+
+  /// Derece; vakit hesaplayabilmek için. Fazilet vermediğinden boş olabilir.
+  final double? cityLatitude;
+  final double? cityLongitude;
+
+  /// Resmî vakitlerden ölçülen temkin (dakika); ölçülmediyse boş.
+  final double? cityTemkin;
 
   final ThemeMode themeMode;
 
@@ -53,8 +66,6 @@ class AppSettings {
   final bool notificationsEnabled;
 
   final bool showSecondsInCountdown;
-
-  Duration get cityOffset => Duration(minutes: cityOffsetMinutes);
 
   String get cityDisplayName =>
       cityRegion.isEmpty || cityRegion == cityName
@@ -79,15 +90,23 @@ class AppSettings {
   Set<Prayer> get effectiveVisiblePrayers =>
       visiblePrayers.intersection(source.supportedPrayers);
 
-  Set<Prayer> get effectiveNotifyPrayers =>
-      notifyPrayers.intersection(source.supportedPrayers);
+  /// Kıble Sâati namaz vakti değildir; onun için bildirim verilmez.
+  Set<Prayer> get effectiveNotifyPrayers => notifyPrayers
+      .intersection(source.supportedPrayers)
+      .where((p) => p.isInChronologicalChain)
+      .toSet();
 
   AppSettings copyWith({
     CalendarSource? source,
     int? cityId,
     String? cityName,
     String? cityRegion,
-    int? cityOffsetMinutes,
+    String? cityCountry,
+    String? cityZone,
+    double? cityLatitude,
+    double? cityLongitude,
+    double? cityTemkin,
+    bool clearPlace = false,
     ThemeMode? themeMode,
     String? languageCode,
     bool clearLanguage = false,
@@ -102,7 +121,12 @@ class AppSettings {
         cityId: cityId ?? this.cityId,
         cityName: cityName ?? this.cityName,
         cityRegion: cityRegion ?? this.cityRegion,
-        cityOffsetMinutes: cityOffsetMinutes ?? this.cityOffsetMinutes,
+        cityCountry: cityCountry ?? this.cityCountry,
+        cityZone: cityZone ?? this.cityZone,
+        cityLatitude: clearPlace ? null : (cityLatitude ?? this.cityLatitude),
+        cityLongitude:
+            clearPlace ? null : (cityLongitude ?? this.cityLongitude),
+        cityTemkin: clearPlace ? null : (cityTemkin ?? this.cityTemkin),
         themeMode: themeMode ?? this.themeMode,
         languageCode: clearLanguage ? null : (languageCode ?? this.languageCode),
         visiblePrayers: visiblePrayers ?? this.visiblePrayers,
@@ -119,7 +143,11 @@ class AppSettings {
   static const _kCityId = 'city_id';
   static const _kCityName = 'city_name';
   static const _kCityRegion = 'city_region';
-  static const _kCityOffset = 'city_offset_minutes';
+  static const _kCityCountry = 'city_country';
+  static const _kCityZone = 'city_zone';
+  static const _kCityLatitude = 'city_latitude';
+  static const _kCityLongitude = 'city_longitude';
+  static const _kCityTemkin = 'city_temkin';
   static const _kThemeMode = 'theme_mode';
   static const _kLanguage = 'language_code';
   static const _kVisible = 'visible_prayers';
@@ -135,7 +163,11 @@ class AppSettings {
       _kCityId: cityId,
       _kCityName: cityName,
       _kCityRegion: cityRegion,
-      _kCityOffset: cityOffsetMinutes,
+      _kCityCountry: cityCountry,
+      _kCityZone: cityZone,
+      _kCityLatitude: '${cityLatitude ?? ''}',
+      _kCityLongitude: '${cityLongitude ?? ''}',
+      _kCityTemkin: '${cityTemkin ?? ''}',
       _kThemeMode: themeMode.name,
       _kVisible: _encode(visiblePrayers),
       _kNotify: _encode(notifyPrayers),
@@ -143,8 +175,8 @@ class AppSettings {
       _kNotifications: notificationsEnabled,
       _kSeconds: showSecondsInCountdown,
     };
-    final code = languageCode;
-    if (code != null) map[_kLanguage] = code;
+    // Boş metin "sistem dili" demektir; hiç yazılmazsa eski seçim kalırdı.
+    map[_kLanguage] = languageCode ?? '';
     return map;
   }
 
@@ -156,12 +188,19 @@ class AppSettings {
       cityId: prefs[_kCityId] as int? ?? fallback.cityId,
       cityName: prefs[_kCityName] as String? ?? fallback.cityName,
       cityRegion: prefs[_kCityRegion] as String? ?? fallback.cityRegion,
-      cityOffsetMinutes: prefs[_kCityOffset] as int? ?? 0,
+      cityCountry: prefs[_kCityCountry] as String? ?? '',
+      cityZone: prefs[_kCityZone] as String? ?? '',
+      cityLatitude: double.tryParse(prefs[_kCityLatitude] as String? ?? ''),
+      cityLongitude: double.tryParse(prefs[_kCityLongitude] as String? ?? ''),
+      cityTemkin: double.tryParse(prefs[_kCityTemkin] as String? ?? ''),
       themeMode: ThemeMode.values.firstWhere(
         (m) => m.name == prefs[_kThemeMode],
         orElse: () => ThemeMode.system,
       ),
-      languageCode: prefs[_kLanguage] as String?,
+      languageCode: switch (prefs[_kLanguage]) {
+        final String code when code.isNotEmpty => code,
+        _ => null,
+      },
       visiblePrayers: _decode(prefs[_kVisible]) ?? fallback.visiblePrayers,
       notifyPrayers: _decode(prefs[_kNotify]) ?? fallback.notifyPrayers,
       persistentNotification: prefs[_kPersistent] as bool? ?? true,

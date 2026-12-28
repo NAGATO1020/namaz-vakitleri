@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 
 /** Bildirim kanalları ve ortak yardımcılar. */
 object Notifications {
@@ -19,14 +20,15 @@ object Notifications {
     private val OBSOLETE_CHANNELS = listOf("ongoing_times", "ongoing_times_v2")
 
     const val ID_ONGOING = 1001
+    const val ID_UPDATE = 1002
 
     /** Vakit bildirimlerinin id'si: 2000 + vakit indeksi. */
     fun prayerNotificationId(prayerIndex: Int) = 2000 + prayerIndex
 
-    fun ensureChannels(context: Context) {
+    fun ensureChannels(context: Context, english: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        val turkish = PrayerStore.read(context).language != "en"
+        val turkish = !english
 
         // IMPORTANCE_LOW bildirimi "Sessiz" bölümüne düşürüyor; oradakiler
         // kilit ekranında gizleniyor. Ekran kapalıyken de görünsün diye
@@ -71,6 +73,17 @@ object Notifications {
 
         // Ayarları değişmiş eski kanallar kalmasın.
         OBSOLETE_CHANNELS.forEach(manager::deleteNotificationChannel)
+    }
+
+    /** İzin yoksa sessizce vazgeçer; izin uygulama içinde istenir. */
+    fun post(context: Context, id: Int, notification: Notification) {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        try {
+            manager.notify(id, notification)
+        } catch (_: SecurityException) {
+            // İzin tam bu arada geri alınmış.
+        }
     }
 
     /** Bildirime dokununca uygulamayı açan intent. */

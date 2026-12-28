@@ -18,9 +18,11 @@
     <!-- Pil optimizasyonundan muafiyet isteyebilmek için -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
-    <!-- Havadan güncelleme: indirilen APK'yı sistemin kurulum ekranına vermek
-         için. Kurulumu yine kullanıcı onaylar; sessiz kurulum mümkün değil. -->
+    <!-- Havadan güncelleme: uygulama kendini günceller. İlk izin kullanıcıdan
+         bir kez alınır; Android 12+ sonrasında onay sormaz. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Kalıcı bildirimin sistemce silinmemesi için ön plan servisi -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -53,14 +55,18 @@
         <!-- Vakit bildirimleri ve kalıcı bildirimin yenilenmesi -->
         <receiver
             android:name=".PrayerAlarmReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.tunahan.namaz_vakitleri.PRAYER_ALERT" />
-                <action android:name="com.tunahan.namaz_vakitleri.REFRESH_ONGOING" />
-                <action android:name="com.tunahan.namaz_vakitleri.ONGOING_DISMISSED" />
-                <action android:name="com.tunahan.namaz_vakitleri.DAILY_REFRESH" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
+
+        <!-- Güncelleme kurulumunun sonucu -->
+        <receiver
+            android:name=".InstallResultReceiver"
+            android:exported="false" />
+
+        <!-- Yeni sürüm denetimi -->
+        <service
+            android:name=".UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Kalıcı bildirimi taşıyan ön plan servisi. Hiçbir iş yapmaz; geri
              sayımı sistem işletir. Yalnızca bildirimin silinmesini önler. -->
@@ -84,6 +90,7 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -124,16 +131,6 @@
                 android:resource="@xml/widget_compact_info" />
         </receiver>
 
-        <!-- Güncelleme APK'sını kurulum ekranına aktarmak için -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
 
         <meta-data
             android:name="flutterEmbedding"

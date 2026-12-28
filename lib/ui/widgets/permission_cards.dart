@@ -12,7 +12,12 @@ import '../../platform/service_bridge.dart';
 /// Üçü de tamamsa hiçbir şey çizmez — her şey yolundayken kullanıcıyı
 /// uyarıyla meşgul etmenin anlamı yok.
 class PermissionCards extends StatefulWidget {
-  const PermissionCards({super.key});
+  const PermissionCards({
+    super.key,
+    this.margin = const EdgeInsets.fromLTRB(16, 0, 16, 10),
+  });
+
+  final EdgeInsets margin;
 
   @override
   State<PermissionCards> createState() => _PermissionCardsState();
@@ -72,6 +77,7 @@ class _PermissionCardsState extends State<PermissionCards>
       children: [
         if (!_notifications)
           _PermissionCard(
+            margin: widget.margin,
             icon: Icons.notifications_off_outlined,
             title: l10n.permissionNotificationTitle,
             body: l10n.permissionNotificationBody,
@@ -85,6 +91,7 @@ class _PermissionCardsState extends State<PermissionCards>
           ),
         if (!_exactAlarms)
           _PermissionCard(
+            margin: widget.margin,
             icon: Icons.alarm_off_outlined,
             title: l10n.permissionExactAlarmTitle,
             body: l10n.permissionExactAlarmBody,
@@ -95,6 +102,7 @@ class _PermissionCardsState extends State<PermissionCards>
           ),
         if (!_batteryExempt)
           _PermissionCard(
+            margin: widget.margin,
             icon: Icons.battery_alert_outlined,
             title: l10n.permissionBatteryTitle,
             body: l10n.permissionBatteryBody,
@@ -110,6 +118,7 @@ class _PermissionCardsState extends State<PermissionCards>
 
 class _PermissionCard extends StatelessWidget {
   const _PermissionCard({
+    required this.margin,
     required this.icon,
     required this.title,
     required this.body,
@@ -117,6 +126,7 @@ class _PermissionCard extends StatelessWidget {
     required this.onAction,
   });
 
+  final EdgeInsets margin;
   final IconData icon;
   final String title;
   final String body;
@@ -127,7 +137,7 @@ class _PermissionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: margin,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(

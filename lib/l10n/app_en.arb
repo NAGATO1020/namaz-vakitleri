@@ -62,6 +62,7 @@
 
   "errorOffline": "No internet connection. Showing saved times.",
   "errorNoData": "No saved times for this day. Connect and download.",
+  "errorNotPublished": "The calendar has not published times for this day yet. Try again later, or choose the other calendar in settings.",
   "errorCityNotSupported": "Prayer times cannot be calculated for this city. At latitudes where the sun does not set below the horizon the times are undefined; please pick a nearby city.",
   "errorGeneric": "Something went wrong: {message}",
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
@@ -77,12 +78,9 @@
   "sourceChangeBody": "All times downloaded from the previous calendar will be deleted and you will need to pick your city again. The two calendars use different city lists.",
   "monthUnsupported": "{name} only serves yesterday, today and tomorrow, so a month cannot be downloaded. These three days refresh every time you open the app.",
   "@monthUnsupported": { "placeholders": { "name": { "type": "String" } } },
-  "retentionNote": "Times older than a month are deleted to save space.",
 
   "holyDayToday": "TODAY IS A HOLY DAY",
   "holyDaysUpcoming": "Upcoming holy days",
-  "holyDaysTitle": "Holy days",
-  "holyDaysEmpty": "Connect to the internet to load holy days",
   "daysAway": "{days, plural, =0{today} =1{tomorrow} other{in {days} days}}",
   "@daysAway": { "placeholders": { "days": { "type": "int" } } },
 
@@ -98,7 +96,6 @@
   "updateCheck": "Check for updates",
   "updateUpToDate": "You are on the latest version",
 
-  "autoNextMonth": "Next month downloads automatically before this one ends",
 
   "sourceTitle": "Source",
   "sourceNote": "All prayer times are calculated by {name}.",
@@ -118,14 +115,20 @@
   "grantPermission": "Grant",
   "later": "Later",
 
-  "notificationChannelPrayerName": "Prayer alerts",
-  "notificationChannelPrayerDescription": "Notification when a prayer time begins",
-  "notificationChannelOngoingName": "Persistent prayer notification",
-  "notificationChannelOngoingDescription": "Times and countdown in the status bar",
-  "notificationPrayerEntered": "{prayer} has begun",
-  "@notificationPrayerEntered": { "placeholders": { "prayer": { "type": "String" } } },
 
-  "widgetNextPrayerName": "Next prayer",
-  "widgetDailyTimesName": "Today's times",
-  "widgetCompactName": "Compact time"
+
+  "updateInstalling": "Installing…",
+  "updateCheckFailed": "Could not check for updates",
+  "reliabilityTitle": "Keep notifications running",
+  "autostartTitle": "Autostart",
+  "autostartSubtitle": "Some phones close the app and remove the notification. Allow Namaz Vakitleri on the screen that opens.",
+  "diagnosticsTitle": "Diagnostics",
+  "diagnosticsSubtitle": "Permissions and why the app was last closed",
+  "diagnosticsCopy": "Copy",
+  "diagnosticsCopied": "Diagnostics copied",
+  "computedToday": "Türkiye Takvimi has no times for today; these are calculated.",
+  "computedMonth": "* Türkiye Takvimi has not published these days yet; times are calculated.",
+  "computedOwn": "Times are calculated on the phone: imsak 19°, isha 17°, with temkin (pre-1983 method).",
+  "computedRules": "Temkin is measured from the city's Türkiye Takvimi times. In northern cities where the sun does not sink low enough in summer, some times cannot be calculated.",
+  "sourceOwn": "18 times · pre-1983 method, calculated offline"
 }

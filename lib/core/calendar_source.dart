@@ -19,6 +19,15 @@ enum CalendarSource {
     displayName: 'Fazilet Takvimi',
     homepage: 'https://fazilettakvimi.com',
     cityAsset: 'assets/fazilet_cities.tsv.gz',
+  ),
+
+  /// Kendi takvimimiz — vakitler telefonda hesaplanır (1983 öncesi usûl).
+  /// Şehirleri Türkiye Takvimi'nin listesinden, koordinatı onun yanıtından alır.
+  hesap(
+    id: 'hesap',
+    displayName: 'Kendi Takvimimiz (19°)',
+    homepage: '',
+    cityAsset: 'assets/cities.tsv.gz',
   );
 
   const CalendarSource({
@@ -39,7 +48,9 @@ enum CalendarSource {
   /// Bu kaynağın verdiği vakitler. Vermediği vakitler ne ana ekranda ne de
   /// bildirimde görünür — olmayan bir vakti boş göstermek yanıltıcı olurdu.
   Set<Prayer> get supportedPrayers => switch (this) {
-        CalendarSource.turktakvim => Prayer.values.toSet(),
+        CalendarSource.turktakvim ||
+        CalendarSource.hesap =>
+          Prayer.values.toSet(),
         CalendarSource.fazilet => const {
             Prayer.imsak,
             Prayer.sabah,
@@ -56,15 +67,15 @@ enum CalendarSource {
   ///
   /// Fazilet yalnızca dün/bugün/yarını veriyor; bu yüzden orada "bir aylık
   /// indirme" yapılamaz, uygulama her açılışta üç günü tazeler.
-  bool get supportsArbitraryDate => this == CalendarSource.turktakvim;
+  bool get supportsArbitraryDate => this != CalendarSource.fazilet;
 
-  /// Bir istekte kaç günlük veri döndüğü.
-  int get daysPerFetch => this == CalendarSource.fazilet ? 3 : 1;
+  /// Aynı şehir kimliklerini kullanan kaynaklar arasında şehir korunur.
+  bool sharesCitiesWith(CalendarSource other) => cityAsset == other.cityAsset;
 
   /// Mübârek günler yalnızca turktakvim'de var; Fazilet böyle bir liste
   /// yayınlamıyor. Kaynak Fazilet olsa da mübârek günleri turktakvim'den
   /// göstermek karışıklık yaratacağı için gizleniyor.
-  bool get hasHolyDays => this == CalendarSource.turktakvim;
+  bool get hasHolyDays => this != CalendarSource.fazilet;
 
   static CalendarSource fromId(String? id) => values.firstWhere(
         (s) => s.id == id,

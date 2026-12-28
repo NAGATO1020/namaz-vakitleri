@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/theme.dart';
 import '../../data/models/holy_day.dart';
+import '../../domain/city_zone.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
 
@@ -28,7 +29,8 @@ class HolyDayCard extends ConsumerWidget {
 
     final upcoming = state.upcomingHolyDays(count: 3);
     if (upcoming.isEmpty) return const SizedBox.shrink();
-    return _UpcomingCard(days: upcoming, language: language);
+    return _UpcomingCard(
+        days: upcoming, language: language, today: state.cityDate());
   }
 }
 
@@ -98,9 +100,14 @@ class _TodayCard extends StatelessWidget {
 }
 
 class _UpcomingCard extends StatelessWidget {
-  const _UpcomingCard({required this.days, required this.language});
+  const _UpcomingCard({
+    required this.days,
+    required this.language,
+    required this.today,
+  });
 
   final List<HolyDay> days;
+  final DateTime today;
   final String language;
 
   @override
@@ -108,7 +115,6 @@ class _UpcomingCard extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final today = DateTime.now();
 
     return Card(
       child: Padding(
@@ -154,7 +160,7 @@ class _UpcomingCard extends StatelessWidget {
                               color: theme.colorScheme.primary),
                         ),
                         Text(
-                          l10n.daysAway(_daysBetween(today, day.date)),
+                          l10n.daysAway(today.daysUntil(day.date)),
                           style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant),
                         ),
@@ -168,9 +174,4 @@ class _UpcomingCard extends StatelessWidget {
       ),
     );
   }
-
-  static int _daysBetween(DateTime from, DateTime to) =>
-      DateTime(to.year, to.month, to.day)
-          .difference(DateTime(from.year, from.month, from.day))
-          .inDays;
 }

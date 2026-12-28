@@ -139,4 +139,41 @@ class SourceFetcherTest {
         assertEquals(original.hijri, restored.hijri)
         assertEquals(original.times, restored.times)
     }
+
+    @Test
+    fun `turktakvim sehir saatinden dilim cikarilir`() {
+        val now = at("2026-12-28T12:01")
+        val body = "x;28/12/2026 12:01:22 ;y"
+        assertEquals("UTC+01:00", SourceFetcher.turktakvimZone(body, now)?.id)
+        assertNull(SourceFetcher.turktakvimZone("bozuk", now))
+    }
+
+    @Test
+    fun `eski surumden kalan fark dilime cevrilir`() {
+        val now = at("2026-12-28T12:00")
+        assertEquals(ZURICH, PrayerStore.legacyZone(0, ZURICH, now))
+        assertEquals(java.time.ZoneOffset.ofHours(3), PrayerStore.legacyZone(120, ZURICH, now))
+        assertNull(PrayerStore.parseZone("Bilinmeyen/Yer"))
+    }
+
+    @Test
+    fun `telefonun dilim tablosu eskiyse uygulamanin farki gecerlidir`() {
+        val now = at("2026-12-28T12:00")
+        val start = now / 1000 - 100
+        assertEquals(ZURICH, PrayerStore.currentZone("Europe/Zurich", "$start:3600", now))
+        assertEquals(
+            java.time.ZoneOffset.UTC,
+            PrayerStore.currentZone("Africa/Casablanca", "$start:0,${start + 9999}:3600", now)
+                ?.rules?.getOffset(java.time.Instant.ofEpochMilli(now))
+        )
+        assertEquals(java.time.ZoneOffset.ofHours(2), PrayerStore.currentZone("Yeni/Yer", "$start:7200", now))
+        assertNull(PrayerStore.currentZone("", "", now))
+    }
+
+    @Test
+    fun `yildizli takdiri vakitler okunur`() {
+        val body = "Berlin;52;31;N;13;24;E;*01:11;*02:02;" + "12:00;".repeat(16) + "x"
+        val day = SourceFetcher.parseTurktakvim(body, "2026-05-21")!!
+        assertEquals("01:11", day.times[0])
+    }
 }

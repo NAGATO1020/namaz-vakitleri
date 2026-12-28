@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:namaz_vakitleri/core/calendar_source.dart';
 import 'package:namaz_vakitleri/core/prayer.dart';
+import 'package:namaz_vakitleri/domain/city_zone.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:namaz_vakitleri/data/sources/fazilet_source.dart';
 import 'package:namaz_vakitleri/data/sources/prayer_source.dart';
 
@@ -37,6 +39,8 @@ const _istanbul = '''
   "aksam":[{"tarih":"2026-08-12T17:16:00Z","is_takdiri":false}],
   "yatsi":[{"tarih":"2026-08-12T18:56:00Z","is_takdiri":false}]}]}
 ''';
+
+final zone = CityZone.locate('Europe/Istanbul')!;
 
 void main() {
   group('FaziletSource.parse', () {
@@ -95,8 +99,8 @@ void main() {
 
     test('gece yarısını geçen vakit yok, zincir düz ilerler', () {
       final today = days[1].day;
-      expect(today.dateTimeOf(Prayer.imsak), DateTime(2026, 8, 11, 4, 5));
-      expect(today.dateTimeOf(Prayer.yatsi), DateTime(2026, 8, 11, 21, 58));
+      expect(today.instantOf(Prayer.imsak, zone), tz.TZDateTime(zone, 2026, 8, 11, 4, 5));
+      expect(today.instantOf(Prayer.yatsi, zone), tz.TZDateTime(zone, 2026, 8, 11, 21, 58));
     });
 
     test('bozuk yanıt hata verir', () {

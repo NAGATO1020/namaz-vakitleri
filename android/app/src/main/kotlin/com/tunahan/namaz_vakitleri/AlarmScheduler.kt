@@ -5,219 +5,104 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
- * Vakit bildirimlerini ve kalıcı bildirimin yenilenmesini zamanlar.
- *
- * Alarmlar `setExactAndAllowWhileIdle` ile kurulur; Doze modunda bile
- * vaktinde gelmesi için gereken budur. Tam zamanlı alarm izni yoksa
- * (`canScheduleExactAlarms() == false`) yaklaşık alarma düşülür — bildirim
- * birkaç dakika gecikebilir ama hiç gelmemesinden iyidir.
+ * Üç uyanış kurar, hepsi [PrayerEngine.tick] çağırır:
+ *  - **sıradaki olay:** bir sonraki vaktin girdiği an (tam zamanlı),
+ *  - **emniyet ağı:** 15 dakikada bir; sistem uygulamayı öldürdüyse kalıcı
+ *    bildirimi geri getirir. Tam zamanlı olmak zorunda: Android 12'den beri ön
+ *    plan servisi arka planda ancak böyle bir alarmdan başlatılabiliyor,
+ *  - **günlük yenileme:** gece 03:00 civarı veri ve güncelleme denetimi.
  */
 object AlarmScheduler {
 
-    private const val TAG = "AlarmScheduler"
+    const val ACTION_EVENT = "com.tunahan.namaz_vakitleri.EVENT"
+    const val ACTION_HEARTBEAT = "com.tunahan.namaz_vakitleri.HEARTBEAT"
+    const val ACTION_DAILY_REFRESH = "com.tunahan.namaz_vakitleri.DAILY_REFRESH"
 
-    const val ACTION_PRAYER = "com.tunahan.namaz_vakitleri.PRAYER_ALERT"
-    const val ACTION_REFRESH_ONGOING = "com.tunahan.namaz_vakitleri.REFRESH_ONGOING"
+    /** Kullanıcı kalıcı bildirimi kaydırıp attığında sistem bunu gönderir. */
+    const val ACTION_ONGOING_DISMISSED = "com.tunahan.namaz_vakitleri.ONGOING_DISMISSED"
 
-    /// Kullanıcı kalıcı bildirimi kaydırıp attığında sistem bunu gönderir.
-    const val ACTION_ONGOING_DISMISSED =
-        "com.tunahan.namaz_vakitleri.ONGOING_DISMISSED"
+    private const val HEARTBEAT_MS = 15 * 60_000L
+    private const val DOZE_GAP_MS = 10 * 60_000L
 
-    /// Günlük arka plan yenilemesi.
-    const val ACTION_DAILY_REFRESH =
-        "com.tunahan.namaz_vakitleri.DAILY_REFRESH"
+    fun schedule(context: Context, snapshot: PrayerStore.Snapshot, now: Long) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
 
-    const val EXTRA_PRAYER_INDEX = "prayer_index"
+        val event = intentFor(context, ACTION_EVENT)
+        val next = PrayerSchedule(snapshot).nextEventAt(now)
+        if (next == null) manager.cancel(event) else setExact(manager, next, event)
 
-    /** Kalıcı bildirimin yenilenme alarmı için sabit istek kodu. */
-    private const val REQUEST_ONGOING = 900_000
-
-    /** Günlük arka plan yenilemesi için sabit istek kodu. */
-    private const val REQUEST_DAILY = 930_000
-
-    /** Emniyet ağı olarak dönen periyodik tazeleme. */
-    private const val REQUEST_HEARTBEAT = 940_000
-
-    /** Emniyet ağının periyodu. */
-    private const val HEARTBEAT_INTERVAL_MS = 15 * 60 * 1000L
-
-    /** Vakit alarmları: 910_000 + vakit indeksi. */
-    private fun prayerRequestCode(index: Int) = 910_000 + index
-
-    /**
-     * Ayarlar veya vakitler değiştiğinde çağrılır: eski alarmları iptal eder,
-     * bugünden itibaren gelecek olan seçili vakitler için yenilerini kurar ve
-     * kalıcı bildirimi tazeler.
-     */
-    fun rescheduleAll(context: Context) {
-        reschedulePrayerAlarms(context)
-        scheduleHeartbeat(context)
-        OngoingNotification.refresh(context)
-
-        // Günlük yenilemeyi kur; elde veri bitmek üzereyse beklemeden dene.
-        // `runIfNeeded` hem "yeterince zaman geçti mi" hem de "zâten çalışıyor
-        // mu" kontrolünü yapar — aksi hâlde yenileme kendini tetikleyip
-        // kaynağa arka arkaya istek atıyordu.
-        DailyRefresh.schedule(context)
-        DailyRefresh.runIfNeeded(context)
-    }
-
-    /** Yalnızca vakit bildirim alarmlarını yeniden kurar. */
-    fun reschedulePrayerAlarms(context: Context) {
-        val snapshot = PrayerStore.read(context)
-        cancelAllPrayerAlarms(context)
-        if (!snapshot.hasData || !snapshot.notificationsEnabled) return
-
-        val schedule = PrayerSchedule(snapshot)
-        // Aynı vakit birden çok günde listede olabilir; en yakını yeter.
-        val upcoming = schedule.upcomingAlarms().distinctBy { it.index }
-        for (entry in upcoming) {
-            scheduleExact(
-                context = context,
-                triggerAtMillis = schedule.toDeviceMillis(entry.atMillis),
-                requestCode = prayerRequestCode(entry.index),
-                intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                    action = ACTION_PRAYER
-                    putExtra(EXTRA_PRAYER_INDEX, entry.index)
-                }
-            )
+        val heartbeat = intentFor(context, ACTION_HEARTBEAT)
+        // Veri yokken de uyanılır: internet gelince vakitler kendiliğinden insin.
+        val wanted = snapshot.cityId > 0 && (snapshot.persistentEnabled || !snapshot.hasData)
+        // Doze'da alarmlar arası en az 9 dakika bırakılıyor; vaktin hemen
+        // öncesindeki bir uyanış vakit bildirimini geciktirirdi. O zaman
+        // vaktin kendi uyanışı bu işi de görür.
+        val eventSoon = next != null && next <= now + HEARTBEAT_MS + DOZE_GAP_MS
+        if (wanted && !eventSoon) {
+            setExact(manager, now + HEARTBEAT_MS, heartbeat)
+        } else {
+            manager.cancel(heartbeat)
         }
-    }
 
-    /**
-     * Günlük veri yenilemesi.
-     *
-     * Tam zamanında olması gerekmiyor (gece 03:00 civarı yeter), bu yüzden
-     * `setAndAllowWhileIdle` kullanılıyor — sistem uygun bir ana kaydırabilir,
-     * pil açısından da doğrusu bu.
-     */
-    fun scheduleDailyRefresh(context: Context, triggerAtMillis: Long) {
-        val manager = alarmManager(context) ?: return
-        val pending = pendingIntent(
-            context, REQUEST_DAILY,
-            Intent(context, PrayerAlarmReceiver::class.java)
-                .setAction(ACTION_DAILY_REFRESH)
-        )
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-    }
-
-    /**
-     * Bildirimi 15 dakikada bir tazeleyen emniyet ağı.
-     *
-     * Üç boşluğu kapatıyor:
-     *  - Vakit geçiş alarmı Doze'da gecikirse geri sayım sıfırı geçip eksiye
-     *    iniyor; `Chronometer` kendiliğinden durmuyor.
-     *  - Sistem ya da üretici pil yönetimi uygulamayı öldürünce bildirim
-     *    siliniyor ve `deleteIntent` tetiklenmiyor.
-     *  - Saat ya da yaz saati değişirse kurulu alarmlar yanlış âna bakıyor;
-     *    her vuruşta yeniden kuruluyorlar.
-     *
-     * **Tam zamanlı** (`setExactAndAllowWhileIdle`) kurulmasının sebebi pil
-     * değil izin: Android 12'den beri arka plandan ön plan servisi başlatmak
-     * yasak, ama tam zamanlı bir alarmın yayınını işlerken serbest. Yaklaşık
-     * alarmla (`setInexactRepeating`) uyanan emniyet ağı bildirimi servise
-     * alamıyor, yalnızca sıradan bildirim basabiliyordu — sistem de onu
-     * silmeye devam ediyordu. Tekrarlamıyor; her vuruşta yeniden kuruluyor.
-     */
-    fun scheduleHeartbeat(context: Context) {
-        scheduleExact(
-            context = context,
-            triggerAtMillis = System.currentTimeMillis() + HEARTBEAT_INTERVAL_MS,
-            requestCode = REQUEST_HEARTBEAT,
-            intent = Intent(context, PrayerAlarmReceiver::class.java)
-                .setAction(ACTION_REFRESH_ONGOING)
+        manager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP, nextDailyRun(now), intentFor(context, ACTION_DAILY_REFRESH)
         )
     }
 
-    /** Sıradaki vakit girdiğinde kalıcı bildirimin kendini yenilemesi için. */
-    fun scheduleOngoingRefresh(context: Context, triggerAtMillis: Long) {
-        // Vakit tam girdiği an değil, bir saniye sonrası — sıradaki vakit
-        // hesabı yeni vakti "geçmiş" saysın diye.
-        scheduleExact(
-            context = context,
-            triggerAtMillis = triggerAtMillis + 1_000L,
-            requestCode = REQUEST_ONGOING,
-            intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                action = ACTION_REFRESH_ONGOING
-            }
-        )
-    }
-
-    fun cancelAll(context: Context) {
-        cancelAllPrayerAlarms(context)
-        alarmManager(context)?.cancel(
-            pendingIntent(
-                context, REQUEST_HEARTBEAT,
-                Intent(context, PrayerAlarmReceiver::class.java)
-                    .setAction(ACTION_REFRESH_ONGOING)
-            )
-        )
-        alarmManager(context)?.cancel(
-            pendingIntent(
-                context, REQUEST_ONGOING,
-                Intent(context, PrayerAlarmReceiver::class.java)
-                    .apply { action = ACTION_REFRESH_ONGOING }
-            )
-        )
-    }
-
-    private fun cancelAllPrayerAlarms(context: Context) {
-        val manager = alarmManager(context) ?: return
+    /** 1.x sürümünün kurduğu alarmlar; güncellemeden sonra boşa uyandırmasın. */
+    fun cancelLegacy(context: Context) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        fun cancel(code: Int, action: String) {
+            PendingIntent.getBroadcast(
+                context, code,
+                Intent(context, PrayerAlarmReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )?.let { manager.cancel(it); it.cancel() }
+        }
         for (index in 0 until PrayerStore.PRAYER_COUNT) {
-            manager.cancel(
-                pendingIntent(
-                    context, prayerRequestCode(index),
-                    Intent(context, PrayerAlarmReceiver::class.java).apply {
-                        action = ACTION_PRAYER
-                        putExtra(EXTRA_PRAYER_INDEX, index)
-                    }
-                )
-            )
+            cancel(910_000 + index, "com.tunahan.namaz_vakitleri.PRAYER_ALERT")
         }
+        for (code in listOf(900_000, 940_000)) {
+            cancel(code, "com.tunahan.namaz_vakitleri.REFRESH_ONGOING")
+        }
+        cancel(930_000, ACTION_DAILY_REFRESH)
     }
 
-    private fun scheduleExact(
-        context: Context,
-        triggerAtMillis: Long,
-        requestCode: Int,
-        intent: Intent
-    ) {
-        val manager = alarmManager(context) ?: return
-        if (triggerAtMillis <= System.currentTimeMillis()) return
-
-        val pending = pendingIntent(context, requestCode, intent)
-        try {
-            if (canScheduleExact(manager)) {
-                manager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, triggerAtMillis, pending
-                )
-            } else {
-                // İzin yoksa yaklaşık alarm: birkaç dakika sapabilir.
-                manager.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP, triggerAtMillis, pending
-                )
-            }
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Alarm kurulamadı, yaklaşık alarma düşülüyor", e)
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-        }
+    /** Bir sonraki 03:00 (cihaz saatiyle). */
+    internal fun nextDailyRun(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val local = Instant.ofEpochMilli(now).atZone(zone)
+        val today = local.with(LocalTime.of(3, 0))
+        val next = if (today.isAfter(local)) today else today.plusDays(1)
+        return next.toInstant().toEpochMilli()
     }
-
-    fun canScheduleExact(manager: AlarmManager): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
 
     fun canScheduleExact(context: Context): Boolean =
-        alarmManager(context)?.let(::canScheduleExact) ?: false
+        context.getSystemService(AlarmManager::class.java)?.let(::canScheduleExact) ?: false
 
-    private fun alarmManager(context: Context): AlarmManager? =
-        context.getSystemService(AlarmManager::class.java)
+    private fun canScheduleExact(manager: AlarmManager): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()
 
-    private fun pendingIntent(context: Context, requestCode: Int, intent: Intent) =
+    private fun setExact(manager: AlarmManager, at: Long, intent: PendingIntent) {
+        try {
+            if (canScheduleExact(manager)) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+                return
+            }
+        } catch (_: SecurityException) {
+            // İzin tam bu arada geri alınmış; yaklaşık alarma düşülür.
+        }
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+    }
+
+    fun intentFor(context: Context, action: String): PendingIntent =
         PendingIntent.getBroadcast(
-            context, requestCode, intent,
+            context, 0,
+            Intent(context, PrayerAlarmReceiver::class.java).setAction(action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 }

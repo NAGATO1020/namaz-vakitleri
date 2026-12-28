@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../core/calendar_source.dart';
 import '../core/prayer.dart';
 import '../data/models/prayer_day.dart';
 import '../data/sources/prayer_source.dart';
@@ -12,6 +13,7 @@ import 'month_page.dart';
 import 'settings_page.dart';
 import 'widgets/countdown_header.dart';
 import 'widgets/holy_day_card.dart';
+import 'widgets/permission_cards.dart';
 import 'widgets/prayer_grid.dart';
 import 'widgets/update_card.dart';
 
@@ -85,7 +87,18 @@ class _Body extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (state.error is CityNotSupportedException) {
+    if (state.settings.cityId <= 0) {
+      return _FullPageMessage(
+        icon: Icons.place_outlined,
+        message: l10n.citySearchTitle,
+        actionLabel: l10n.changeCity,
+        onAction: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const CitySearchPage()),
+        ),
+      );
+    }
+    // Veri varken gelen sunucu hatası ekranı kapatmasın.
+    if (state.today == null && state.error is CityNotSupportedException) {
       return _FullPageMessage(
         icon: Icons.wb_twilight_outlined,
         message: l10n.errorCityNotSupported,
@@ -100,7 +113,9 @@ class _Body extends ConsumerWidget {
     if (today == null) {
       return _FullPageMessage(
         icon: Icons.cloud_off_outlined,
-        message: l10n.errorNoData,
+        message: state.error is CalendarNotPublishedException
+            ? l10n.errorNotPublished
+            : l10n.errorNoData,
         actionLabel: l10n.retry,
         onAction: () => ref.read(homeControllerProvider.notifier).refresh(),
       );
@@ -111,11 +126,22 @@ class _Body extends ConsumerWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         const UpdateCard(),
+        const PermissionCards(margin: EdgeInsets.only(bottom: 10)),
         if (state.error != null && state.usingCache) ...[
           _OfflineBanner(message: l10n.errorOffline),
           const SizedBox(height: 12),
         ],
         _DateHeader(day: today),
+        if (today.computed) ...[
+          const SizedBox(height: 6),
+          Text(
+            state.settings.source == CalendarSource.hesap
+                ? l10n.computedOwn
+                : l10n.computedToday,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+        ],
         const SizedBox(height: 16),
         const CountdownHeader(),
         const SizedBox(height: 16),
@@ -124,7 +150,6 @@ class _Body extends ConsumerWidget {
         PrayerGrid(
           day: today,
           visible: state.settings.effectiveVisiblePrayers,
-          cityOffset: state.settings.cityOffset,
         ),
         const SizedBox(height: 16),
         _QiblaNote(day: today),
@@ -274,9 +299,12 @@ class _FullPageMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 64),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 64),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
+        // Vakit gelmiyorsa çâre belki de yeni sürümdedir; kart burada da dursun.
+        const UpdateCard(),
+        const SizedBox(height: 48),
         Icon(icon, size: 56, color: theme.colorScheme.onSurfaceVariant),
         const SizedBox(height: 20),
         Text(message,

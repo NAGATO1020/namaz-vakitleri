@@ -62,6 +62,7 @@
 
   "errorOffline": "İnternet bağlantısı yok. Kayıtlı vakitler gösteriliyor.",
   "errorNoData": "Bu gün için kayıtlı vakit yok. Bağlanıp indirin.",
+  "errorNotPublished": "Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.",
   "errorCityNotSupported": "Bu şehir için vakitler hesaplanamıyor. Güneşin ufkun altına inmediği enlemlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.",
   "errorGeneric": "Bir hata oldu: {message}",
   "@errorGeneric": { "placeholders": { "message": { "type": "String" } } },
@@ -77,12 +78,9 @@
   "sourceChangeBody": "Önceki takvimden indirilen bütün vakitler silinecek ve şehri yeniden seçmeniz gerekecek. İki takvimin şehir listeleri farklıdır.",
   "monthUnsupported": "{name} yalnızca dün, bugün ve yarının vakitlerini veriyor; aylık indirme yapılamaz. Uygulamayı her açtığınızda bu üç gün tazelenir.",
   "@monthUnsupported": { "placeholders": { "name": { "type": "String" } } },
-  "retentionNote": "Bir aydan eski vakitler yer kaplamasın diye silinir.",
 
   "holyDayToday": "BUGÜN MÜBÂREK GÜN",
   "holyDaysUpcoming": "Yaklaşan mübârek günler",
-  "holyDaysTitle": "Mübârek günler",
-  "holyDaysEmpty": "Mübârek günler için internete bağlanın",
   "daysAway": "{days, plural, =0{bugün} =1{yarın} other{{days} gün sonra}}",
   "@daysAway": { "placeholders": { "days": { "type": "int" } } },
 
@@ -98,7 +96,6 @@
   "updateCheck": "Güncellemeleri denetle",
   "updateUpToDate": "En son sürümü kullanıyorsunuz",
 
-  "autoNextMonth": "Ay bitmeden gelecek ay otomatik iner",
 
   "sourceTitle": "Kaynak",
   "sourceNote": "Bütün vakitler {name} tarafından hesaplanmaktadır.",
@@ -118,14 +115,20 @@
   "grantPermission": "İzin ver",
   "later": "Sonra",
 
-  "notificationChannelPrayerName": "Vakit bildirimleri",
-  "notificationChannelPrayerDescription": "Namaz vakti girdiğinde bildirim",
-  "notificationChannelOngoingName": "Kalıcı vakit bildirimi",
-  "notificationChannelOngoingDescription": "Bildirim çubuğundaki vakitler ve geri sayım",
-  "notificationPrayerEntered": "{prayer} vakti girdi",
-  "@notificationPrayerEntered": { "placeholders": { "prayer": { "type": "String" } } },
 
-  "widgetNextPrayerName": "Sıradaki vakit",
-  "widgetDailyTimesName": "Günün vakitleri",
-  "widgetCompactName": "Kompakt vakit"
+
+  "updateInstalling": "Kuruluyor…",
+  "updateCheckFailed": "Güncelleme denetlenemedi",
+  "reliabilityTitle": "Bildirimlerin kapanmaması için",
+  "autostartTitle": "Otomatik başlatma",
+  "autostartSubtitle": "Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.",
+  "diagnosticsTitle": "Tanılama",
+  "diagnosticsSubtitle": "İzinler ve uygulamanın son kapanma nedenleri",
+  "diagnosticsCopy": "Kopyala",
+  "diagnosticsCopied": "Tanılama kopyalandı",
+  "computedToday": "Türkiye Takvimi bugünün vaktini vermedi; vakitler hesaplandı.",
+  "computedMonth": "* Türkiye Takvimi bu günleri henüz vermedi; vakitler hesaplandı.",
+  "computedOwn": "Vakitler telefonda hesaplanıyor: imsâk 19°, yatsı 17°, temkinli (1983 öncesi usûl).",
+  "computedRules": "Temkin, şehrin Türkiye Takvimi vakitlerinden ölçülür. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.",
+  "sourceOwn": "18 vakit · 1983 öncesi usûl, internetsiz hesaplanır"
 }

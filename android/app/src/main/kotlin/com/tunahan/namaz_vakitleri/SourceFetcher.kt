@@ -4,8 +4,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
@@ -22,10 +24,10 @@ import java.time.format.DateTimeFormatter
  */
 object SourceFetcher {
 
-    private const val TIMEOUT_MS = 20_000
+    private const val TIMEOUT_MS = 8_000
 
     private const val USER_AGENT =
-        "NamazVakitleri/1.1 (Android; arka plan yenilemesi)"
+        "NamazVakitleri/2.0 (Android; arka plan yenilemesi)"
 
     /** Fazilet'in JSON alan adları → uygulamadaki vakit sırası. */
     private val FAZILET_FIELDS = listOf(
@@ -33,84 +35,28 @@ object SourceFetcher {
         "ogle" to 6, "ikindi" to 7, "aksam" to 10, "yatsi" to 12
     )
 
-    /**
-     * Bir yenilemenin sonucu: günler ve şehrin cihazla arasındaki saat farkı.
-     *
-     * Fark da her yenilemede tâzeleniyor, çünkü **sâbit değil**: yaz saati
-     * uygulaması ülkeden ülkeye değişiyor. Türkiye 2016'dan beri saatini hiç
-     * değiştirmiyor, Avrupa yılda iki kez değiştiriyor. Şehir cihazdan başka
-     * bir ülkedeyse, taraflardan biri saatini değiştirdiği anda kayıtlı fark
-     * bir saat yanlışa düşüyor ve uygulama açılana kadar öyle kalıyordu.
-     */
-    data class Fetched(
-        val days: List<PrayerStore.Day>,
-        /** Çözülemediyse `null`; o zaman kayıtlı fark korunur. */
-        val offsetMinutes: Long?
-    )
+    /** Gelen günler ve (çözülebildiyse) şehrin saat dilimi. */
+    data class Fetched(val days: List<PrayerStore.Day>, val zone: ZoneId?)
 
-    /**
-     * Seçili kaynaktan günleri çeker. Hata durumunda boş sonuç döner —
-     * arka plan yenilemesi sessizce başarısız olmalı.
-     */
-    fun fetch(snapshot: PrayerStore.Snapshot, deviceNow: Long = System.currentTimeMillis()):
-        Fetched {
-        if (snapshot.cityId <= 0) return Fetched(emptyList(), null)
-        return try {
-            when (snapshot.sourceId) {
-                "fazilet" -> fetchFaziletWithOffset(snapshot.cityId, deviceNow)
-                else -> fetchTurktakvimWithOffset(snapshot.cityId, deviceNow)
-            }
-        } catch (_: Exception) {
-            Fetched(emptyList(), null)
-        }
-    }
+    /** Arka arkaya istekler en çok bu kadar sürer; yayın alıcısı beklemesin. */
+    private const val BUDGET_MS = 14_000L
 
-    /**
-     * Şehrin yerel saati ile cihazınki arasındaki fark, dakika olarak.
-     *
-     * Ağ gecikmesinden gelen saniyelik gürültüyü atmak için en yakın 15
-     * dakikaya yuvarlanır; dünyadaki bütün saat dilimi farkları 15'in
-     * katıdır. Dart'taki `NextPrayerCalculator.cityOffset` ile aynı kural.
-     */
-    internal fun roundedOffsetMinutes(cityNowMillis: Long, deviceNow: Long): Long {
-        val diffMinutes = (cityNowMillis - deviceNow).toDouble() / 60_000.0
-        return Math.round(diffMinutes / 15.0) * 15L
-    }
+    fun fetch(snapshot: PrayerStore.Snapshot, dates: List<LocalDate>): Fetched =
+        if (snapshot.sourceId == "fazilet") fetchFazilet(snapshot.cityId)
+        else fetchTurktakvim(snapshot.cityId, dates)
 
     // --- Fazilet Takvimi ---
 
-    /**
-     * `api/cms/daily` dün/bugün/yarını verir. Saatler UTC'dir; şehrin IANA
-     * saat dilimiyle (`bolge_saatdilimi`) yerel saate çevrilir.
-     */
-    internal fun fetchFazilet(cityId: Int): List<PrayerStore.Day> =
-        fetchFaziletWithOffset(cityId, System.currentTimeMillis()).days
-
-    private fun fetchFaziletWithOffset(cityId: Int, deviceNow: Long): Fetched {
-        val body = get(
-            "https://fazilettakvimi.com/api/cms/daily?districtId=$cityId&lang=1"
-        ) ?: return Fetched(emptyList(), null)
-        return Fetched(parseFazilet(body), faziletOffsetMinutes(body, deviceNow))
+    /** `api/cms/daily` dün/bugün/yarını verir; saatler UTC'dir. */
+    private fun fetchFazilet(cityId: Int): Fetched {
+        val body = get("https://fazilettakvimi.com/api/cms/daily?districtId=$cityId&lang=1")
+            ?: return Fetched(emptyList(), null)
+        return Fetched(parseFazilet(body), faziletZone(body))
     }
 
-    /**
-     * Fazilet yanıtındaki IANA saat diliminden farkı **hesaplar**.
-     *
-     * Burada tahmin yok: `Europe/Istanbul` gibi bir bölge adı verildiği için
-     * o ülkenin o târihteki yaz saati kuralı da biliniyor. Cihazın kendi
-     * bölgesiyle farkı her yenilemede yeniden çıkarılıyor.
-     */
-    internal fun faziletOffsetMinutes(body: String, deviceNow: Long): Long? {
-        val zoneName = runCatching { JSONObject(body).optString("bolge_saatdilimi") }
-            .getOrNull()?.trim().orEmpty()
-        if (zoneName.isEmpty()) return null
-        val zone = runCatching { ZoneId.of(zoneName) }.getOrNull() ?: return null
-
-        val instant = Instant.ofEpochMilli(deviceNow)
-        val cityOffset = zone.rules.getOffset(instant).totalSeconds
-        val deviceOffset = ZoneId.systemDefault().rules.getOffset(instant).totalSeconds
-        return (cityOffset - deviceOffset) / 60L
-    }
+    internal fun faziletZone(body: String): ZoneId? = runCatching {
+        PrayerStore.parseZone(JSONObject(body).optString("bolge_saatdilimi"))
+    }.getOrNull()
 
     internal fun parseFazilet(body: String): List<PrayerStore.Day> {
         val root = JSONObject(body)
@@ -168,55 +114,43 @@ object SourceFetcher {
 
     // --- Türkiye Takvimi ---
 
-    /**
-     * `gadget.php` tek bir günü verir, o yüzden bugünden başlayarak birkaç gün
-     * çekilir. Uygulama zaten aylık indirme yapabildiği için burada amaç sadece
-     * elde veri kalmadığında boşluğu kapatmak.
-     */
-    internal fun fetchTurktakvim(cityId: Int, deviceNow: Long, dayCount: Int = 3):
-        List<PrayerStore.Day> = fetchTurktakvimWithOffset(cityId, deviceNow, dayCount).days
-
-    private fun fetchTurktakvimWithOffset(
-        cityId: Int,
-        deviceNow: Long,
-        dayCount: Int = 3
-    ): Fetched {
-        val out = ArrayList<PrayerStore.Day>(dayCount)
-        var offsetMinutes: Long? = null
-        for (offset in 0 until dayCount) {
-            val date = PrayerSchedule.dateKeyOf(deviceNow + offset * 86_400_000L)
+    /** `gadget.php` tek bir günü verir. */
+    private fun fetchTurktakvim(cityId: Int, dates: List<LocalDate>): Fetched {
+        val started = System.nanoTime()
+        val days = ArrayList<PrayerStore.Day>(dates.size)
+        var zone: ZoneId? = null
+        for (date in dates) {
+            if ((System.nanoTime() - started) / 1_000_000 > BUDGET_MS) break
             val body = get(
                 "https://gadget.turktakvim.com/gadget.php" +
                     "?pg=1&sid=$cityId&cityID=$cityId&tarih=$date"
-            ) ?: continue
-            parseTurktakvim(body, date)?.let(out::add)
-            // Fark yalnızca ilk yanıttan alınır; sonraki istekler aynı ânı vermez.
-            if (offsetMinutes == null) {
-                offsetMinutes = turktakvimOffsetMinutes(body, deviceNow)
-            }
+            ) ?: break // takvim bu güne dek yayınlanmış ya da ağ yok
+            parseTurktakvim(body, date.toString())?.let(days::add)
+            if (zone == null) zone = turktakvimZone(body, System.currentTimeMillis())
             // Kaynağa yük bindirmemek için nefes payı.
-            Thread.sleep(200)
+            Thread.sleep(150)
         }
-        return Fetched(out, offsetMinutes)
+        return Fetched(days, zone)
     }
 
     /**
-     * turktakvim yanıtındaki "şehrin o andaki yerel saati" alanından farkı
-     * çıkarır. (Fazilet'in aksine bölge adı vermiyor, yalnızca saati veriyor.)
+     * turktakvim bölge adı değil yalnızca şehrin o andaki saatini verir; sâbit
+     * fark olarak saklanır ve her yenilemede yeniden bakılır. Asıl dilimi
+     * uygulama bulup yazar (bkz. `lib/domain/city_zone.dart`); burası yalnızca
+     * 1.x'ten güncelleyip uygulamayı henüz açmamış telefonlar içindir.
      */
-    internal fun turktakvimOffsetMinutes(body: String, deviceNow: Long): Long? {
-        val raw = body.trim().split(";")
-            .map { it.trim() }
-            .firstOrNull { LOCAL_NOW.matches(it) } ?: return null
-        val local = runCatching { LocalDateTime.parse(raw, LOCAL_NOW_FORMAT) }
-            .getOrNull() ?: return null
-
-        // Şehrin duvar saati, cihazın bölgesindeymiş gibi ânâ çevrilir; aradaki
-        // fark saat dilimi farkını verir (Dart tarafı da böyle yapıyor).
-        val asDevice = local.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val minutes = roundedOffsetMinutes(asDevice, deviceNow)
-        // 26 saati aşan bir fark saat dilimi değil, bozuk veridir.
-        return if (minutes in -26 * 60L..26 * 60L) minutes else null
+    internal fun turktakvimZone(
+        body: String,
+        now: Long
+    ): ZoneId? {
+        val raw = body.split(";").map { it.trim() }.firstOrNull(LOCAL_NOW::matches) ?: return null
+        val local = runCatching { LocalDateTime.parse(raw, LOCAL_NOW_FORMAT) }.getOrNull()
+            ?: return null
+        val seconds = local.toEpochSecond(ZoneOffset.UTC) - now / 1000
+        // Dünyadaki bütün farklar 15 dakikanın katıdır; ağ gecikmesi yuvarlanır.
+        val rounded = Math.round(seconds / 900.0) * 900
+        if (rounded !in -18 * 3600L..18 * 3600L) return null
+        return ZoneId.ofOffset("UTC", ZoneOffset.ofTotalSeconds(rounded.toInt()))
     }
 
     /** "11/08/2026 11:25:00" */
@@ -239,7 +173,8 @@ object SourceFetcher {
         val times = arrayOfNulls<String>(PrayerStore.PRAYER_COUNT)
         var any = false
         for (index in 0 until PrayerStore.PRAYER_COUNT) {
-            val raw = fields.getOrNull(index + 7)?.trim() ?: continue
+            // "*23:55": güneşin yeterince alçalmadığı gecelerde takdirî vakit.
+            val raw = fields.getOrNull(index + 7)?.trim()?.removePrefix("*") ?: continue
             if (raw.length == 5 && raw[2] == ':' && PrayerSchedule.minutesOf(raw) != null) {
                 times[index] = raw
                 any = true

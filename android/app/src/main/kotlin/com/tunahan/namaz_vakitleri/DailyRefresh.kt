@@ -3,183 +3,115 @@ package com.tunahan.namaz_vakitleri
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.util.Log
-import java.util.Calendar
+import java.time.LocalDate
 import java.util.concurrent.Executors
 
 /**
- * Vakitleri günde bir kez, uygulama açılmadan tazeler.
- *
- * Neden gerekli: Fazilet Takvimi yalnızca dün/bugün/yarını veriyor. Kullanıcı
- * uygulamayı üç gün açmazsa elde vakit kalmıyor ve bildirim susuyor. Türkiye
- * Takvimi'nde aylık indirme yapılabildiği için orada bu bir emniyet ağı.
- *
- * Flutter uyandırılmaz; indirme ve ayrıştırma tamamen native tarafta
- * ([SourceFetcher]) yapılır ve sonuç [PrayerStore]'a yazılır. Uygulama bir
- * sonraki açılışında kendi veritabanını zaten tazeliyor.
+ * Vakitleri uygulama açılmadan, Flutter uyandırılmadan tazeler.
  */
 object DailyRefresh {
 
-    private const val TAG = "DailyRefresh"
-
-    /**
-     * Yenileme saati (şehrin yerel saatiyle değil, cihaz saatiyle).
-     * Gece 03:00 seçildi: İmsâk'ten önce, kullanıcı uyanmadan veri hazır olur.
-     */
-    private const val HOUR_OF_DAY = 3
-
-    /**
-     * İki deneme arasındaki en kısa süre.
-     *
-     * Kaynak elindekinden daha ilerisini veremiyorsa (Fazilet hep aynı üç günü
-     * döndürür) `isRunningLow` sürekli doğru kalır. Bu bekleme olmasaydı her
-     * tetiklenmede yeniden istek atılır, kaynağa boşuna yük binerdi.
-     */
-    private const val MIN_INTERVAL_MS = 6 * 60 * 60 * 1000L
-
     private const val PREFS = "DailyRefreshState"
     private const val KEY_LAST_ATTEMPT = "last_attempt"
+    private const val KEY_LAST_SUCCESS = "last_success"
+
+    /** Başarısız denemeden sonra bekleme. */
+    private const val RETRY_MS = 30 * 60_000L
+
+    /** Bugünün vakti elde varken (hesaplanmış da olsa) sunucu sıkıştırılmaz. */
+    private const val RETRY_HAVE_MS = 3 * 60 * 60_000L
+
+    /** Başarılı yenilemeden sonra bekleme (Fazilet hep aynı üç günü verir). */
+    private const val SUCCESS_MS = 6 * 60 * 60_000L
+
+    /** Türkiye Takvimi'nde elde tutulmak istenen gün sayısı. */
+    private const val TARGET_DAYS = 10
+    private const val LOW_DAYS = 5
 
     private val executor = Executors.newSingleThreadExecutor()
 
-    /** Aynı anda birden çok yenileme başlamasın. */
     @Volatile
     private var running = false
 
-    /** Bir sonraki günlük yenilemeyi zamanlar. */
-    fun schedule(context: Context) {
-        AlarmScheduler.scheduleDailyRefresh(context, nextRunAt())
-    }
-
     /**
-     * Elde veri azaldıysa ve son denemeden beri yeterince zaman geçtiyse
-     * yeniler. Alarm dışındaki tetikleyiciler (açılış, yeniden başlatma,
-     * saat değişimi) bunu çağırır.
+     * Elde veri azaldıysa (ya da [force]) yeniler. [onFinished] her hâlükârda
+     * bir kez çağrılır — yayın alıcısının `goAsync` kilidini bırakması için.
      */
-    fun runIfNeeded(context: Context) {
-        val snapshot = PrayerStore.read(context)
-        if (!isRunningLow(snapshot)) return
-
-        val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_LAST_ATTEMPT, 0L)
-        if (System.currentTimeMillis() - last < MIN_INTERVAL_MS) return
-
-        run(context)
-    }
-
-    /**
-     * Veriyi çeker ve saklar. Ağ işi olduğu için arka plan iş parçacığında
-     * yürür.
-     *
-     * [onFinished] iş bittiğinde çağrılır — yayın alıcısının `goAsync()`
-     * kilidini bırakması için.
-     */
-    fun run(context: Context, onFinished: (() -> Unit)? = null) {
-        val appContext = context.applicationContext
-        if (running) {
-            onFinished?.invoke()
+    fun runIfNeeded(context: Context, force: Boolean = false, onFinished: () -> Unit = {}) {
+        val app = context.applicationContext
+        val snapshot = PrayerStore.read(app)
+        val now = System.currentTimeMillis()
+        val today = snapshot.dateAt(now)
+        val due = force || isRunningLow(snapshot, today) &&
+            mayRetry(app, now, haveToday = snapshot.days.any { it.date == today.toString() })
+        // Ağ yokken deneme sayılmaz; yoksa bağlantı gelince de beklenirdi.
+        if (!due || running || snapshot.cityId <= 0 ||
+            snapshot.sourceId == PrayerStore.SOURCE_OWN || !isOnline(app)) {
+            onFinished()
             return
         }
         running = true
-
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putLong(KEY_LAST_ATTEMPT, System.currentTimeMillis())
-            .apply()
-
+        state(app).edit().putLong(KEY_LAST_ATTEMPT, now).apply()
         executor.execute {
             try {
-                refreshNow(appContext)
+                refresh(app, snapshot, today)
             } catch (e: Exception) {
-                Log.w(TAG, "Günlük yenileme başarısız", e)
+                EventLog.add(app, "yenileme hatası: ${e.javaClass.simpleName}")
             } finally {
                 running = false
-                // Başarısız olsa da bir sonraki günü kur; internet yarın gelebilir.
-                schedule(appContext)
-                onFinished?.invoke()
+                onFinished()
             }
         }
     }
 
-    /** Ağ varsa çeker; yoksa hiç denemez. */
-    private fun refreshNow(context: Context) {
-        if (!isOnline(context)) {
-            Log.i(TAG, "Ağ yok, yenileme atlandı")
-            return
-        }
+    private fun refresh(context: Context, snapshot: PrayerStore.Snapshot, today: LocalDate) {
+        val fetched = SourceFetcher.fetch(snapshot, missingDates(snapshot, today))
+        // Kullanıcı bu arada şehri değiştirdiyse gelen veri başka şehrindir.
+        val current = PrayerStore.read(context)
+        if (current.cityId != snapshot.cityId || current.sourceId != snapshot.sourceId) return
 
-        val snapshot = PrayerStore.read(context)
-        if (snapshot.cityId <= 0) return
-
-        val fetched = SourceFetcher.fetch(snapshot)
-
-        // Saat farkını veri gelmese de güncelle: şehir başka bir ülkedeyse
-        // taraflardan biri yaz saatine geçtiğinde fark bir saat yanlışa
-        // düşüyor ve uygulama açılana kadar öyle kalıyordu.
-        val offsetChanged = fetched.offsetMinutes
-            ?.takeIf { it != snapshot.offsetMinutes }
-            ?.also {
-                PrayerStore.storeOffsetMinutes(context, it)
-                Log.i(TAG, "Saat farkı güncellendi: $it dk")
-            } != null
-
-        if (fetched.days.isEmpty()) {
-            Log.i(TAG, "Yeni veri gelmedi")
-            // Fark değiştiyse vakitler aynı kalsa da alarmlar kaymıştır.
-            if (offsetChanged) applyChanges(context)
-            return
-        }
-
+        if (!current.zoneKnown) fetched.zone?.let { PrayerStore.storeZone(context, it) }
         PrayerStore.mergeDays(context, fetched.days)
-        Log.i(TAG, "${fetched.days.size} gün tazelendi")
-
-        applyChanges(context)
-    }
-
-    /**
-     * Yeni günlerle alarmları ve bildirimi yeniden kurar.
-     *
-     * Burada `rescheduleAll` **çağrılmıyor**: o metod yenilemeyi tekrar
-     * tetikliyor ve kaynağa arka arkaya istek atan bir döngü oluşuyordu.
-     */
-    private fun applyChanges(context: Context) {
-        AlarmScheduler.reschedulePrayerAlarms(context)
-        OngoingNotification.refresh(context)
-        PrayerWidgetUpdater.updateAll(context)
-    }
-
-    private fun isOnline(context: Context): Boolean {
-        val manager = context.getSystemService(ConnectivityManager::class.java)
-            ?: return true
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
-
-    /** Bir sonraki 03:00. Şu an 03:00'ı geçtiyse yarın. */
-    internal fun nextRunAt(now: Long = System.currentTimeMillis()): Long {
-        val calendar = Calendar.getInstance().apply {
-            timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, HOUR_OF_DAY)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        if (fetched.days.isNotEmpty()) {
+            state(context).edit().putLong(KEY_LAST_SUCCESS, System.currentTimeMillis()).apply()
         }
-        if (calendar.timeInMillis <= now) calendar.add(Calendar.DAY_OF_MONTH, 1)
-        return calendar.timeInMillis
+        PrayerEngine.tick(context, "yenileme: ${fetched.days.size} gün")
     }
 
-    /**
-     * Elde kalan veri bitmek üzere mi.
-     *
-     * Bildirim durmadan önce erken davranmak için: son gün bugün ya da
-     * geçmişse hemen bir yenileme denenir.
-     */
-    fun isRunningLow(snapshot: PrayerStore.Snapshot, deviceNow: Long = System.currentTimeMillis()):
-        Boolean {
-        val last = snapshot.lastDate ?: return true
-        val today = PrayerSchedule.dateKeyOf(deviceNow + snapshot.offsetMinutes * 60_000L)
-        return last <= today
+    /** Dilim bilinmiyorsa bugün yeniden istenir; yanıt şehrin saatini taşır. */
+    internal fun missingDates(snapshot: PrayerStore.Snapshot, today: LocalDate): List<LocalDate> {
+        val have = snapshot.days.filterNot { it.computed }.mapTo(HashSet()) { it.date }
+        return (0L until TARGET_DAYS).map(today::plusDays)
+            .filter { it.toString() !in have || (it == today && !snapshot.zoneKnown) }
+    }
+
+    internal fun isRunningLow(snapshot: PrayerStore.Snapshot, today: LocalDate): Boolean {
+        // Kendi takvimimiz bir yıl ilerisine dek uygulama tarafından yazılır.
+        if (snapshot.sourceId == PrayerStore.SOURCE_OWN) return false
+        if (!snapshot.zoneKnown) return true
+        val key = today.toString()
+        val ahead = snapshot.days.count { it.date > key && !it.computed }
+        val enough = if (snapshot.sourceId == "fazilet") 1 else LOW_DAYS
+        return ahead < enough || snapshot.days.none { it.date == key && !it.computed }
+    }
+
+    /** Bugünün verisi yoksa (şehir yeni değişti) son başarı beklenmez. */
+    private fun mayRetry(context: Context, now: Long, haveToday: Boolean): Boolean {
+        val prefs = state(context)
+        fun passed(key: String, wait: Long): Boolean {
+            val last = prefs.getLong(key, 0L)
+            return last > now || now - last >= wait
+        }
+        return passed(KEY_LAST_ATTEMPT, if (haveToday) RETRY_HAVE_MS else RETRY_MS) &&
+            (!haveToday || passed(KEY_LAST_SUCCESS, SUCCESS_MS))
+    }
+
+    private fun state(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isOnline(context: Context): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork ?: return false)
+        return capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 }

@@ -380,6 +380,12 @@ abstract class AppLocalizations {
   /// **'Bu gün için kayıtlı vakit yok. Bağlanıp indirin.'**
   String get errorNoData;
 
+  /// No description provided for @errorNotPublished.
+  ///
+  /// In tr, this message translates to:
+  /// **'Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.'**
+  String get errorNotPublished;
+
   /// No description provided for @errorCityNotSupported.
   ///
   /// In tr, this message translates to:
@@ -434,12 +440,6 @@ abstract class AppLocalizations {
   /// **'{name} yalnızca dün, bugün ve yarının vakitlerini veriyor; aylık indirme yapılamaz. Uygulamayı her açtığınızda bu üç gün tazelenir.'**
   String monthUnsupported(String name);
 
-  /// No description provided for @retentionNote.
-  ///
-  /// In tr, this message translates to:
-  /// **'Bir aydan eski vakitler yer kaplamasın diye silinir.'**
-  String get retentionNote;
-
   /// No description provided for @holyDayToday.
   ///
   /// In tr, this message translates to:
@@ -451,18 +451,6 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Yaklaşan mübârek günler'**
   String get holyDaysUpcoming;
-
-  /// No description provided for @holyDaysTitle.
-  ///
-  /// In tr, this message translates to:
-  /// **'Mübârek günler'**
-  String get holyDaysTitle;
-
-  /// No description provided for @holyDaysEmpty.
-  ///
-  /// In tr, this message translates to:
-  /// **'Mübârek günler için internete bağlanın'**
-  String get holyDaysEmpty;
 
   /// No description provided for @daysAway.
   ///
@@ -517,12 +505,6 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'En son sürümü kullanıyorsunuz'**
   String get updateUpToDate;
-
-  /// No description provided for @autoNextMonth.
-  ///
-  /// In tr, this message translates to:
-  /// **'Ay bitmeden gelecek ay otomatik iner'**
-  String get autoNextMonth;
 
   /// No description provided for @sourceTitle.
   ///
@@ -602,53 +584,89 @@ abstract class AppLocalizations {
   /// **'Sonra'**
   String get later;
 
-  /// No description provided for @notificationChannelPrayerName.
+  /// No description provided for @updateInstalling.
   ///
   /// In tr, this message translates to:
-  /// **'Vakit bildirimleri'**
-  String get notificationChannelPrayerName;
+  /// **'Kuruluyor…'**
+  String get updateInstalling;
 
-  /// No description provided for @notificationChannelPrayerDescription.
+  /// No description provided for @updateCheckFailed.
   ///
   /// In tr, this message translates to:
-  /// **'Namaz vakti girdiğinde bildirim'**
-  String get notificationChannelPrayerDescription;
+  /// **'Güncelleme denetlenemedi'**
+  String get updateCheckFailed;
 
-  /// No description provided for @notificationChannelOngoingName.
+  /// No description provided for @reliabilityTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Kalıcı vakit bildirimi'**
-  String get notificationChannelOngoingName;
+  /// **'Bildirimlerin kapanmaması için'**
+  String get reliabilityTitle;
 
-  /// No description provided for @notificationChannelOngoingDescription.
+  /// No description provided for @autostartTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Bildirim çubuğundaki vakitler ve geri sayım'**
-  String get notificationChannelOngoingDescription;
+  /// **'Otomatik başlatma'**
+  String get autostartTitle;
 
-  /// No description provided for @notificationPrayerEntered.
+  /// No description provided for @autostartSubtitle.
   ///
   /// In tr, this message translates to:
-  /// **'{prayer} vakti girdi'**
-  String notificationPrayerEntered(String prayer);
+  /// **'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.'**
+  String get autostartSubtitle;
 
-  /// No description provided for @widgetNextPrayerName.
+  /// No description provided for @diagnosticsTitle.
   ///
   /// In tr, this message translates to:
-  /// **'Sıradaki vakit'**
-  String get widgetNextPrayerName;
+  /// **'Tanılama'**
+  String get diagnosticsTitle;
 
-  /// No description provided for @widgetDailyTimesName.
+  /// No description provided for @diagnosticsSubtitle.
   ///
   /// In tr, this message translates to:
-  /// **'Günün vakitleri'**
-  String get widgetDailyTimesName;
+  /// **'İzinler ve uygulamanın son kapanma nedenleri'**
+  String get diagnosticsSubtitle;
 
-  /// No description provided for @widgetCompactName.
+  /// No description provided for @diagnosticsCopy.
   ///
   /// In tr, this message translates to:
-  /// **'Kompakt vakit'**
-  String get widgetCompactName;
+  /// **'Kopyala'**
+  String get diagnosticsCopy;
+
+  /// No description provided for @diagnosticsCopied.
+  ///
+  /// In tr, this message translates to:
+  /// **'Tanılama kopyalandı'**
+  String get diagnosticsCopied;
+
+  /// No description provided for @computedToday.
+  ///
+  /// In tr, this message translates to:
+  /// **'Türkiye Takvimi bugünün vaktini vermedi; vakitler hesaplandı.'**
+  String get computedToday;
+
+  /// No description provided for @computedMonth.
+  ///
+  /// In tr, this message translates to:
+  /// **'* Türkiye Takvimi bu günleri henüz vermedi; vakitler hesaplandı.'**
+  String get computedMonth;
+
+  /// No description provided for @computedOwn.
+  ///
+  /// In tr, this message translates to:
+  /// **'Vakitler telefonda hesaplanıyor: imsâk 19°, yatsı 17°, temkinli (1983 öncesi usûl).'**
+  String get computedOwn;
+
+  /// No description provided for @computedRules.
+  ///
+  /// In tr, this message translates to:
+  /// **'Temkin, şehrin Türkiye Takvimi vakitlerinden ölçülür. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.'**
+  String get computedRules;
+
+  /// No description provided for @sourceOwn.
+  ///
+  /// In tr, this message translates to:
+  /// **'18 vakit · 1983 öncesi usûl, internetsiz hesaplanır'**
+  String get sourceOwn;
 }
 
 class _AppLocalizationsDelegate

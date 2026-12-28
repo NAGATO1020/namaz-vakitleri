@@ -2,180 +2,176 @@ package com.tunahan.namaz_vakitleri
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
- * Flutter tarafının `home_widget` üzerinden yazdığı veriyi okur/yazar.
+ * Flutter'ın `home_widget` üzerinden yazdığı veriyi okur/yazar.
  *
- * Widget'lar ve kalıcı bildirim Flutter'ı hiç uyandırmadan çalışsın diye
- * bütün hesaplama (sıradaki vakit, geri sayım) native tarafta yapılır;
- * buradan yalnızca ham vakitler ve ayarlar alınır.
- *
- * Anahtarlar `lib/platform/widget_bridge.dart` ile birebir aynıdır.
+ * Sıradaki vakit ve geri sayım native tarafta hesaplanır; Flutter yalnızca ham
+ * vakitleri ve ayarları bırakır. Anahtarlar `lib/platform/widget_bridge.dart`
+ * ile birebir aynıdır.
  */
 object PrayerStore {
 
-    /**
-     * `home_widget` verileri bu dosyaya, anahtarları **olduğu gibi** (önek
-     * eklemeden) yazar — bkz. HomeWidgetPlugin.kt'deki `prefs.putString(id, data)`.
-     */
     private const val PREFS = "HomeWidgetPreferences"
 
     const val PRAYER_COUNT = 18
 
-    /** Kıble Sâati kronolojik zincire girmez (Prayer.kibleSaati). */
+    /** Uygulamanın hesapladığı takvim. */
+    const val SOURCE_OWN = "hesap"
+
+    /** Kıble Sâati kronolojik zincire girmez. */
     const val QIBLA_INDEX = 17
 
-    /** Bir günün vakitleri. */
-    data class Day(
-        /** "yyyy-MM-dd" */
-        val date: String,
-        /** 18 elemanlı; hesaplanamayan vakitler null. */
-        val times: List<String?>,
-        val hijri: String
+    /** Beş vakit: Sabâh, Öğle, İkindi, Akşam, Yatsı. */
+    val FARD = setOf(1, 6, 7, 10, 12)
+
+    private const val KEY_ZONE = "city_zone"
+    private const val KEY_DAYS = "days"
+    private const val MAX_DAYS = 420
+
+    /** Bir günün vakitleri; [date] "yyyy-MM-dd", [times] 18 elemanlı. */
+    data class Day(val date: String, val times: List<String?>, val hijri: String,
+        /** Takvimden gelmedi, uygulama hesapladı; resmîsi gelince yerini bırakır. */
+        val computed: Boolean = false
     ) {
         val hasTimes: Boolean get() = times.any { it != null }
     }
 
     data class Snapshot(
         val cityDisplay: String,
-        /** Vakitlerin çekileceği takvim: "turktakvim" veya "fazilet". */
+        /** "turktakvim", "fazilet" ya da [SOURCE_OWN]. */
         val sourceId: String,
         val cityId: Int,
-        /**
-         * Elde bulunan bütün günler, târihe göre sıralı.
-         *
-         * Eskiden yalnızca bugün ve yarın yazılıyordu; uygulama iki gün
-         * açılmayınca bildirim susuyordu. Artık önbellekteki günler
-         * yazıldığı için bildirim internetsiz de günlerce çalışır.
-         */
+        /** Elde bulunan bütün günler, târih sırasıyla. */
         val days: List<Day>,
         val visible: Set<Int>,
         val notify: Set<Int>,
-        val offsetMinutes: Long,
+        /** Şehrin saat dilimi; bütün hesap bununla yapılır. */
+        val zone: ZoneId,
+        /** Dilim kesin mi, yoksa eski sürümden kalan farktan mı türetildi. */
+        val zoneKnown: Boolean,
         val language: String,
         val persistentEnabled: Boolean,
         val notificationsEnabled: Boolean,
-        val showSeconds: Boolean,
         private val namesTr: List<String>,
         private val namesEn: List<String>
     ) {
         val hasData: Boolean get() = days.any { it.hasTimes }
+        val english: Boolean get() = language == "en"
 
-        fun nameOf(index: Int): String {
-            val names = if (language == "en") namesEn else namesTr
-            return names.getOrNull(index) ?: ""
-        }
-
-        fun dayOn(date: String): Day? = days.firstOrNull { it.date == date }
-
-        /** Verilen günden sonraki ilk gün (varsa). */
-        fun dayAfter(date: String): Day? =
-            days.firstOrNull { it.date > date }
-
-        /** En son elde bulunan gün — verinin ne kadar ileriye yettiğini gösterir. */
-        val lastDate: String? get() = days.lastOrNull()?.date
+        fun nameOf(index: Int): String =
+            (if (english) namesEn else namesTr).getOrNull(index).orEmpty()
     }
 
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
     fun read(context: Context): Snapshot {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = prefs(context)
+        val stored = currentZone(
+            prefs.string(KEY_ZONE), prefs.string("zone_offsets"), System.currentTimeMillis()
+        )
         return Snapshot(
             cityDisplay = prefs.string("city_display"),
             sourceId = prefs.string("source").ifEmpty { "turktakvim" },
             cityId = prefs.string("city_id").toIntOrNull() ?: 0,
-            days = parseDays(prefs.string("days")),
+            days = parseDays(prefs.string(KEY_DAYS)),
             visible = parseIndices(prefs.string("visible_prayers")),
             notify = parseIndices(prefs.string("notify_prayers")),
-            offsetMinutes = prefs.string("city_offset_minutes").toLongOrNull() ?: 0L,
+            zone = stored ?: legacyZone(prefs.string("city_offset_minutes").toLongOrNull() ?: 0L),
+            // "UTC+03:00" gibi sâbit farklar yaz saatini bilmez; kesin sayılmaz.
+            zoneKnown = '/' in prefs.string(KEY_ZONE),
             language = prefs.string("language"),
             persistentEnabled = prefs.bool("persistent_enabled", true),
             notificationsEnabled = prefs.bool("notifications_enabled", true),
-            showSeconds = prefs.bool("show_seconds", true),
             namesTr = prefs.string("prayer_names_tr").split("|"),
             namesEn = prefs.string("prayer_names_en").split("|")
         )
     }
 
     /**
-     * Arka planda çekilen günleri elde olanlarla birleştirip yazar.
-     *
-     * Aynı târih iki kez gelirse yenisi eskisinin yerini alır; böylece
-     * kaynak vakitlerini düzeltirse düzeltme yansır.
+     * Kayıtlı dilim; telefonun dilim tablosu eskiyse (ülke kuralını sonradan
+     * değiştirmişse) [offsets] içindeki o anki sâbit fark kullanılır.
+     * [offsets]: `başlangıç:fark,…` saniye, Flutter tarafı yazar.
      */
+    fun currentZone(id: String, offsets: String, now: Long): ZoneId? {
+        val zone = parseZone(id)
+        if (id.isBlank()) return null
+        val expected = offsets.split(",").mapNotNull { part ->
+            val (start, offset) = part.split(":").takeIf { it.size == 2 } ?: return@mapNotNull null
+            (start.toLongOrNull() ?: return@mapNotNull null) to
+                (offset.toIntOrNull() ?: return@mapNotNull null)
+        }.lastOrNull { it.first * 1000 <= now }?.second ?: return zone
+        val actual = zone?.rules?.getOffset(Instant.ofEpochMilli(now))?.totalSeconds
+        return if (actual == expected) zone
+        else runCatching { ZoneOffset.ofTotalSeconds(expected) }.getOrNull() ?: zone
+    }
+
+    fun parseZone(raw: String): ZoneId? =
+        if (raw.isBlank()) null else runCatching { ZoneId.of(raw.trim()) }.getOrNull()
+
+    /**
+     * 1.x sürümünden kalan "cihazla fark" değerinden dilim türetir. Yalnızca
+     * güncellemeden sonraki ilk yenilemeye kadar kullanılır.
+     */
+    fun legacyZone(
+        offsetMinutes: Long,
+        device: ZoneId = ZoneId.systemDefault(),
+        now: Long = System.currentTimeMillis()
+    ): ZoneId {
+        if (offsetMinutes == 0L) return device
+        val seconds = device.rules.getOffset(Instant.ofEpochMilli(now)).totalSeconds +
+            offsetMinutes * 60
+        return runCatching { ZoneOffset.ofTotalSeconds(seconds.toInt()) }.getOrDefault(device)
+    }
+
+    fun storeZone(context: Context, zone: ZoneId) {
+        prefs(context).edit().putString(KEY_ZONE, zone.id).remove("zone_offsets").apply()
+    }
+
+    /** Arka planda çekilen günleri eldekilerle birleştirip yazar. */
     fun mergeDays(context: Context, fetched: List<Day>) {
         if (fetched.isEmpty()) return
-        val existing = read(context).days
-        val byDate = LinkedHashMap<String, Day>()
-        existing.forEach { byDate[it.date] = it }
-        fetched.forEach { byDate[it.date] = it }
-
-        val merged = byDate.values.sortedBy { it.date }.takeLast(MAX_DAYS)
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString("days", encodeDays(merged))
-            .apply()
+        val merged = merge(read(context).days, fetched)
+        prefs(context).edit().putString(KEY_DAYS, encodeDays(merged)).apply()
     }
 
-    /**
-     * Şehrin cihazla arasındaki saat farkını günceller.
-     *
-     * Yaz saati uygulaması ülkeye göre değiştiği için bu fark sâbit değil;
-     * arka plan yenilemesi her çalıştığında kaynaktan yeniden çıkarılıyor.
-     * Flutter da aynı anahtarı yazıyor (bkz. `WidgetBridge.publish`), değer
-     * orada da metin olarak tutuluyor.
-     */
-    fun storeOffsetMinutes(context: Context, minutes: Long) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString("city_offset_minutes", minutes.toString())
-            .apply()
-    }
+    /** Aynı târih iki kez gelirse yenisi eskisinin yerini alır. */
+    fun merge(existing: List<Day>, fetched: List<Day>): List<Day> =
+        (existing + fetched).associateBy { it.date }.values
+            .sortedBy { it.date }.takeLast(MAX_DAYS)
 
-    private const val MAX_DAYS = 40
-
-    /**
-     * `yyyy-MM-dd<TAB>03:59,04:19,…<TAB>28 SAFER 1448` satırları.
-     * Aynı biçimi Dart'ta `WidgetBridge.encodeDays` üretiyor.
-     */
-    fun parseDays(raw: String): List<Day> {
-        if (raw.isEmpty()) return emptyList()
-        return raw.split("\n").mapNotNull { line ->
-            if (line.isBlank()) return@mapNotNull null
-            val parts = line.split("\t")
-            if (parts.size < 2) return@mapNotNull null
-            val date = parts[0].trim()
-            if (date.length != 10) return@mapNotNull null
-            Day(
-                date = date,
-                times = parseTimes(parts[1]),
-                hijri = parts.getOrNull(2)?.trim().orEmpty()
-            )
-        }.sortedBy { it.date }
-    }
+    /** `yyyy-MM-dd<TAB>03:59,04:19,…<TAB>28 SAFER 1448` satırları. */
+    fun parseDays(raw: String): List<Day> = raw.split("\n").mapNotNull { line ->
+        val parts = line.split("\t")
+        val date = parts[0].trim()
+        if (parts.size < 2 || date.length != 10) return@mapNotNull null
+        Day(date, parseTimes(parts[1]), parts.getOrNull(2)?.trim().orEmpty(),
+            computed = parts.getOrNull(3)?.trim() == "h")
+    }.sortedBy { it.date }
 
     fun encodeDays(days: List<Day>): String = days.joinToString("\n") { day ->
-        val times = (0 until PRAYER_COUNT).joinToString(",") {
-            day.times.getOrNull(it).orEmpty()
-        }
-        "${day.date}\t$times\t${day.hijri}"
+        val times = (0 until PRAYER_COUNT).joinToString(",") { day.times.getOrNull(it).orEmpty() }
+        "${day.date}\t$times\t${day.hijri}" + if (day.computed) "\th" else ""
     }
-
-    private fun SharedPreferences.string(key: String): String =
-        runCatching { getString(key, "") }.getOrNull() ?: ""
-
-    private fun SharedPreferences.bool(key: String, fallback: Boolean): Boolean =
-        if (contains(key)) getBoolean(key, fallback) else fallback
 
     /** "03:59,04:19,,13:48…" → 18 elemanlı liste. */
     fun parseTimes(raw: String): List<String?> {
-        if (raw.isEmpty()) return List(PRAYER_COUNT) { null }
         val parts = raw.split(",")
         return List(PRAYER_COUNT) { i ->
-            parts.getOrNull(i)?.takeIf { it.length == 5 && it[2] == ':' }
+            parts.getOrNull(i)?.takeIf { PrayerSchedule.minutesOf(it) != null }
         }
     }
 
-    /** "0,1,2,6" → {0,1,2,6} */
     private fun parseIndices(raw: String): Set<Int> =
-        if (raw.isEmpty()) emptySet()
-        else raw.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        raw.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+
+    private fun SharedPreferences.string(key: String): String =
+        runCatching { getString(key, "") }.getOrNull().orEmpty()
+
+    private fun SharedPreferences.bool(key: String, fallback: Boolean): Boolean =
+        runCatching { getBoolean(key, fallback) }.getOrDefault(fallback)
 }

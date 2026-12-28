@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,50 +5,82 @@ import '../../data/update_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/service_bridge.dart';
 
-final updateServiceProvider = Provider<UpdateService>((ref) {
-  final service = UpdateService();
-  ref.onDispose(service.close);
-  return service;
-});
+final updateServiceProvider = Provider<UpdateService>((ref) => UpdateService());
 
-/// Açılışta yeni sürüm var mı diye bakar; varsa "1.2.4 güncellemesi var"
-/// kartını gösterir ve tek dokunuşla indirip kurulumu başlatır.
-///
-/// Android sessiz kuruluma izin vermediği için son onay sistem ekranında
-/// kullanıcıya sorulur — kartın yaptığı indirmek ve o ekranı açmaktır.
+/// Yeni sürüm varsa gösterir ve tek dokunuşla kurar. Android 12 ve sonrasında
+/// uygulama kapalıyken kendiliğinden de güncellenir (bkz. `SelfUpdater.kt`).
 class UpdateCard extends ConsumerStatefulWidget {
-  const UpdateCard({super.key});
+  const UpdateCard({super.key, this.release});
+
+  /// Verilirse yeniden denetlenmez (ayarlar ekranı).
+  final AppRelease? release;
 
   @override
   ConsumerState<UpdateCard> createState() => _UpdateCardState();
 }
 
-enum _Stage { idle, downloading, ready, failed }
+enum _Stage { idle, downloading, installing, failed }
 
-class _UpdateCardState extends ConsumerState<UpdateCard> {
+class _UpdateCardState extends ConsumerState<UpdateCard>
+    with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
+  /// Kaydırınca liste kartı atmasın; süren indirme ekrandan kaybolurdu.
+  @override
+  bool get wantKeepAlive => true;
+
   AppRelease? _release;
   _Stage _stage = _Stage.idle;
   double? _progress;
   bool _dismissed = false;
+  bool _awaitingPermission = false;
 
   @override
   void initState() {
     super.initState();
-    _check();
+    WidgetsBinding.instance.addObserver(this);
+    _release = widget.release;
+    if (_release == null) _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // Kurulum izni ekranından dönüldüyse kaldığı yerden sürsün.
+    if (_awaitingPermission) {
+      _awaitingPermission = false;
+      _resumeAfterPermission();
+    } else if (_stage == _Stage.installing) {
+      // Kurulum ekranı kapatıldı ama uygulama hâlâ eski sürüm.
+      setState(() => _stage = _Stage.idle);
+    } else if (_release == null) {
+      _check();
+    }
+  }
+
+  Future<void> _resumeAfterPermission() async {
+    if (await ServiceBridge.canInstallPackages()) await _update();
   }
 
   Future<void> _check() async {
-    if (kIsWeb || !Platform.isAndroid) return;
-    final release = await ref.read(updateServiceProvider).check();
-    if (!mounted || release == null) return;
-    setState(() => _release = release);
+    try {
+      final release = await ref.read(updateServiceProvider).check();
+      if (mounted && release != null) setState(() => _release = release);
+    } catch (e) {
+      debugPrint('Güncelleme denetlenemedi: $e');
+    }
   }
 
   Future<void> _update() async {
     final release = _release;
-    if (release == null) return;
+    if (release == null || _stage == _Stage.downloading) return;
 
     if (!await ServiceBridge.canInstallPackages()) {
+      _awaitingPermission = true;
       await ServiceBridge.openInstallPermissionSettings();
       return;
     }
@@ -62,15 +91,16 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
     });
 
     try {
-      final file = await ref.read(updateServiceProvider).download(
-            release,
-            onProgress: (fraction) {
-              if (mounted) setState(() => _progress = fraction);
-            },
-          );
-      if (!mounted) return;
-      setState(() => _stage = _Stage.ready);
-      await ServiceBridge.installApk(file.path);
+      await ref.read(updateServiceProvider).install(release, (fraction) {
+        if (!mounted) return;
+        setState(() {
+          _progress = fraction;
+          if (fraction >= 0.999) _stage = _Stage.installing;
+        });
+      }, () {
+        if (mounted) setState(() => _stage = _Stage.failed);
+      });
+      if (mounted) setState(() => _stage = _Stage.installing);
     } catch (e) {
       debugPrint('Güncelleme indirilemedi: $e');
       if (mounted) setState(() => _stage = _Stage.failed);
@@ -79,8 +109,9 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final release = _release;
-    if (release == null || (_dismissed && !release.mandatory)) {
+    if (release == null || _dismissed) {
       return const SizedBox.shrink();
     }
 
@@ -99,8 +130,11 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
         children: [
           Row(
             children: [
-              Icon(Icons.system_update_alt,
-                  size: 20, color: theme.colorScheme.onPrimaryContainer),
+              Icon(
+                Icons.system_update_alt,
+                size: 20,
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -111,11 +145,14 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
                   ),
                 ),
               ),
-              if (!release.mandatory && _stage == _Stage.idle)
+              if (_stage == _Stage.idle)
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.close,
-                      size: 18, color: theme.colorScheme.onPrimaryContainer),
+                  icon: Icon(
+                    Icons.close,
+                    size: 18,
+                    color: theme.colorScheme.onPrimaryContainer,
+                  ),
                   tooltip: l10n.later,
                   onPressed: () => setState(() => _dismissed = true),
                 ),
@@ -126,22 +163,30 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
             Text(
               release.notes,
               style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer, height: 1.3),
+                color: theme.colorScheme.onPrimaryContainer,
+                height: 1.3,
+              ),
             ),
           ],
-          if (_stage == _Stage.downloading) ...[
+          if (_stage == _Stage.downloading || _stage == _Stage.installing) ...[
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(value: _progress, minHeight: 5),
+              child: LinearProgressIndicator(
+                value: _stage == _Stage.installing ? null : _progress,
+                minHeight: 5,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
-              _progress == null
+              _stage == _Stage.installing
+                  ? l10n.updateInstalling
+                  : _progress == null
                   ? l10n.updateDownloading
                   : l10n.updateDownloadingPercent((_progress! * 100).round()),
-              style: theme.textTheme.labelSmall
-                  ?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
             ),
           ] else ...[
             const SizedBox(height: 10),
@@ -151,17 +196,18 @@ class _UpdateCardState extends ConsumerState<UpdateCard> {
                   Expanded(
                     child: Text(
                       l10n.updateFailed,
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: theme.colorScheme.error),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
                     ),
                   )
                 else
                   const Spacer(),
                 FilledButton(
                   onPressed: _update,
-                  child: Text(_stage == _Stage.failed
-                      ? l10n.retry
-                      : l10n.updateNow),
+                  child: Text(
+                    _stage == _Stage.failed ? l10n.retry : l10n.updateNow,
+                  ),
                 ),
               ],
             ),

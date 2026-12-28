@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -48,7 +47,7 @@ class OngoingService : Service() {
             // Android 12+ bazı durumlarda (ör. sistemin servisi kendiliğinden
             // yeniden başlatması) ön plana geçişe izin vermiyor. Bildirim yine
             // de görünsün; servis olmadan eskisi gibi çalışır.
-            OngoingNotification.notifyPlain(this, notification)
+            Notifications.post(this, Notifications.ID_ONGOING, notification)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -66,7 +65,7 @@ class OngoingService : Service() {
      * kapattı, kalıcı bildirimi kapatmadı.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        AlarmScheduler.scheduleHeartbeat(this)
+        PrayerEngine.tick(this, "son uygulamalardan atıldı")
         super.onTaskRemoved(rootIntent)
     }
 
@@ -87,13 +86,11 @@ class OngoingService : Service() {
         }
         true
     } catch (e: Exception) {
-        Log.w(TAG, "Ön plana geçilemedi", e)
+        EventLog.add(this, "ön plana geçilemedi: ${e.javaClass.simpleName}")
         false
     }
 
     companion object {
-        private const val TAG = "OngoingService"
-
         /** Servis ön planda ve bildirimi taşıyor. Süreç ölünce kendiliğinden sıfırlanır. */
         @Volatile
         var isRunning = false
@@ -111,7 +108,7 @@ class OngoingService : Service() {
             )
             true
         } catch (e: Exception) {
-            Log.i(TAG, "Servis şu an başlatılamıyor: ${e.javaClass.simpleName}")
+            EventLog.add(context, "servis başlatılamadı: ${e.javaClass.simpleName}")
             false
         }
 

@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/calendar_source.dart';
 import '../core/prayer.dart';
-import '../domain/next_prayer.dart';
+import '../domain/city_zone.dart';
 import 'models/holy_day.dart';
 import 'models/prayer_day.dart';
 import 'sources/fazilet_source.dart';
@@ -45,13 +45,18 @@ class MonthDownloadProgress {
 /// turktakvim'den çeker ve saklar. Bir kere indirilmiş gün bir daha
 /// istenmez — hem çevrimdışı çalışsın hem de kaynağa yük binmesin diye.
 class PrayerRepository {
-  PrayerRepository({Map<CalendarSource, PrayerSource>? sources, Database? database})
-      : _sources = sources ??
-            {
-              CalendarSource.turktakvim: TurktakvimSource(),
-              CalendarSource.fazilet: FaziletSource(),
-            },
-        _db = database;
+  PrayerRepository({
+    Map<CalendarSource, PrayerSource>? sources,
+    Database? database,
+  }) : _sources =
+           sources ??
+           {
+             CalendarSource.turktakvim: TurktakvimSource(),
+             CalendarSource.fazilet: FaziletSource(),
+             // Kendi takvimimiz koordinat, saat dilimi ve temkin için sorar.
+             CalendarSource.hesap: TurktakvimSource(),
+           },
+       _db = database;
 
   final Map<CalendarSource, PrayerSource> _sources;
   Database? _db;
@@ -67,14 +72,12 @@ class PrayerRepository {
   static const _holyTable = 'holy_days';
   static const _dbName = 'vakitler.db';
 
-  Future<Database> get _database async =>
-      _db ??= await openDatabase(
-        p.join(await getDatabasesPath(), _dbName),
-        version: 2,
-        onCreate: (db, _) async {
-          final columns =
-              Prayer.values.map((p) => 't${p.index} TEXT').join(', ');
-          await db.execute('''
+  Future<Database> get _database async => _db ??= await openDatabase(
+    p.join(await getDatabasesPath(), _dbName),
+    version: 2,
+    onCreate: (db, _) async {
+      final columns = Prayer.values.map((p) => 't${p.index} TEXT').join(', ');
+      await db.execute('''
             CREATE TABLE $_table (
               city_id INTEGER NOT NULL,
               date    TEXT    NOT NULL,
@@ -83,14 +86,15 @@ class PrayerRepository {
               PRIMARY KEY (city_id, date)
             )
           ''');
-          await db.execute(_createHolyTable);
-        },
-        onUpgrade: (db, from, to) async {
-          if (from < 2) await db.execute(_createHolyTable);
-        },
-      );
+      await db.execute(_createHolyTable);
+    },
+    onUpgrade: (db, from, to) async {
+      if (from < 2) await db.execute(_createHolyTable);
+    },
+  );
 
-  static const _createHolyTable = '''
+  static const _createHolyTable =
+      '''
     CREATE TABLE $_holyTable (
       date  TEXT PRIMARY KEY,
       hijri TEXT,
@@ -132,34 +136,22 @@ class PrayerRepository {
     return null;
   }
 
-  /// Bugünü ağdan tazeler; şehrin saat dilimi farkını da öğrenir.
-  ///
-  /// Kaynak birden fazla gün döndürüyorsa (Fazilet dün/bugün/yarın veriyor)
-  /// hepsi saklanır — kullanıcı her uygulamayı açtığında üç gün tazelenmiş
-  /// olur, böylece Fazilet'te de yarının vakitleri elde bulunur.
-  Future<({PrayerDay day, String cityName, String region, Duration offset})?>
-      refreshToday(CalendarSource source, int cityId) async {
-    final now = DateTime.now();
-    final fetched = await _sourceFor(source).fetch(cityId: cityId, date: now);
-    if (fetched.isEmpty) return null;
-
+  /// [date] gününü ağdan tazeler ve gelen bütün günleri saklar (Fazilet
+  /// dün/bugün/yarını birlikte verir).
+  Future<List<PrayerFetchResult>> refresh(
+    CalendarSource source,
+    int cityId,
+    DateTime date,
+  ) async {
+    final List<PrayerFetchResult> fetched;
+    try {
+      fetched = await _sourceFor(source).fetch(cityId: cityId, date: date);
+    } on CityNotSupportedException catch (e) {
+      if (!await _hasAnyDay(cityId)) rethrow;
+      throw CalendarNotPublishedException(e.place);
+    }
     await _store(fetched.map((r) => r.day).toList());
-
-    final todayKey = PrayerDay.dateKey(now);
-    final result = fetched.firstWhere(
-      (r) => PrayerDay.dateKey(r.day.date) == todayKey,
-      orElse: () => fetched.first,
-    );
-
-    return (
-      day: result.day,
-      cityName: result.cityName,
-      region: result.region,
-      offset: NextPrayerCalculator.cityOffset(
-        cityLocalNow: result.cityLocalNow,
-        deviceNow: now,
-      ),
-    );
+    return fetched;
   }
 
   /// [month] ayının tamamını indirir (o ayın gün sayısı kadar istek).
@@ -194,7 +186,14 @@ class PrayerRepository {
           final results = await api.fetch(cityId: cityId, date: date);
           pending.addAll(results.map((r) => r.day));
         } on CityNotSupportedException {
-          rethrow; // bu şehir için hiçbir gün gelmeyecek, devam etmenin anlamı yok
+          // Ay başından beri hiç gün yoksa şehir desteklenmiyordur; varsa takvim
+          // buraya dek yayınlanmıştır. İnenler kaybolmasın.
+          if (pending.isEmpty && await cached(cityId, first) == null) {
+            if (!await _hasAnyDay(cityId)) rethrow;
+            throw const CalendarNotPublishedException();
+          }
+          failed += dayCount - i;
+          break;
         } catch (_) {
           failed++;
         }
@@ -203,12 +202,12 @@ class PrayerRepository {
       }
       done++;
       onProgress?.call(
-          MonthDownloadProgress(done: done, total: dayCount, failed: failed));
+        MonthDownloadProgress(done: done, total: dayCount, failed: failed),
+      );
     }
 
     if (pending.isNotEmpty) await _store(pending);
-    return MonthDownloadProgress(
-        done: done, total: dayCount, failed: failed);
+    return MonthDownloadProgress(done: done, total: dayCount, failed: failed);
   }
 
   /// Bir ayın önbellekteki günleri (tarih sırasına göre).
@@ -243,6 +242,23 @@ class PrayerRepository {
       limit: limit,
     );
     return rows.map(PrayerDay.fromDbRow).toList();
+  }
+
+  /// Sunucu desteklenmeyen şehirde de, takvimin henüz yayınlanmadığı günde de
+  /// 500 döner. Şehrin vakitleri daha önce geldiyse sebep ikincisidir.
+  Future<bool> _hasAnyDay(int cityId) async =>
+      (await upcomingFromCache(cityId, DateTime(2000), limit: 1)).isNotEmpty;
+
+  /// Önbellekte bulunmayan günleri ekler; var olanlara dokunmaz.
+  Future<void> storeMissing(List<PrayerDay> days) async {
+    final missing = <PrayerDay>[
+      for (final day in days)
+        if (!day.computed &&
+            !day.isUnavailable &&
+            await cached(day.cityId, day.date) == null)
+          day,
+    ];
+    if (missing.isNotEmpty) await _store(missing);
   }
 
   /// Bir ayın kaç gününün indirilmiş olduğu.
@@ -289,19 +305,13 @@ class PrayerRepository {
 
   /// Sıradaki vakit için gereken üç günü (dün/bugün/yarın) önbellekten alır.
   Future<({PrayerDay? yesterday, PrayerDay? today, PrayerDay? tomorrow})>
-      window(int cityId, DateTime date) async {
-    final base = DateTime(date.year, date.month, date.day);
+  window(int cityId, DateTime date) async {
+    final base = date.addDays(0);
     return (
-      yesterday: await cached(cityId, base.subtract(const Duration(days: 1))),
+      yesterday: await cached(cityId, base.addDays(-1)),
       today: await cached(cityId, base),
-      tomorrow: await cached(cityId, base.add(const Duration(days: 1))),
+      tomorrow: await cached(cityId, base.addDays(1)),
     );
-  }
-
-  /// Seçili şehir dışındaki eski kayıtları temizler.
-  Future<void> pruneOtherCities(int keepCityId) async {
-    final db = await _database;
-    await db.delete(_table, where: 'city_id != ?', whereArgs: [keepCityId]);
   }
 
   /// [retentionDays] günden eski kayıtları siler.
@@ -310,8 +320,7 @@ class PrayerRepository {
   /// aylardan eskisini tutmak yer kaplamaktan başka işe yaramıyor.
   Future<int> pruneOldDays({DateTime? now}) async {
     final today = now ?? DateTime.now();
-    final cutoff = DateTime(today.year, today.month, today.day)
-        .subtract(const Duration(days: retentionDays));
+    final cutoff = today.addDays(-retentionDays);
     final db = await _database;
     return db.delete(
       _table,
@@ -346,8 +355,11 @@ class PrayerRepository {
     final db = await _database;
     final batch = db.batch();
     for (final day in days) {
-      batch.insert(_holyTable, day.toDbRow(),
-          conflictAlgorithm: ConflictAlgorithm.replace);
+      batch.insert(
+        _holyTable,
+        day.toDbRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
     await batch.commit(noResult: true);
   }
@@ -356,8 +368,11 @@ class PrayerRepository {
     final db = await _database;
     final batch = db.batch();
     for (final day in days) {
-      batch.insert(_table, day.toDbRow(),
-          conflictAlgorithm: ConflictAlgorithm.replace);
+      batch.insert(
+        _table,
+        day.toDbRow(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
     await batch.commit(noResult: true);
   }

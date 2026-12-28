@@ -67,7 +67,7 @@ class CountdownHeader extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  _hhmm(info.nextAt),
+                  info.nextTime,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -101,6 +101,7 @@ class CountdownHeader extends ConsumerWidget {
                   NextPrayerCalculator.formatCountdown(
                     info.remaining,
                     withSeconds: state.settings.showSecondsInCountdown,
+                    english: language == 'en',
                   ),
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -115,7 +116,4 @@ class CountdownHeader extends ConsumerWidget {
       ),
     );
   }
-
-  static String _hhmm(DateTime dt) =>
-      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 }

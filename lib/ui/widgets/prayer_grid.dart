@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/prayer.dart';
 import '../../core/theme.dart';
@@ -11,22 +12,17 @@ import '../../state/app_state.dart';
 /// Sol sütun İmsâk…Asr-ı Sânî, sağ sütun İsfirâr-ı Şems…Kıble Sâati.
 /// Gizlenen vakitler satırdan düşer; kalanların yeri değişmez.
 class PrayerGrid extends ConsumerWidget {
-  const PrayerGrid({
-    super.key,
-    required this.day,
-    required this.visible,
-    required this.cityOffset,
-  });
+  const PrayerGrid({super.key, required this.day, required this.visible});
 
   final PrayerDay day;
   final Set<Prayer> visible;
-  final Duration cityOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(tickerProvider).valueOrNull ?? DateTime.now();
-    final cityNow = now.add(cityOffset);
-    final info = ref.watch(homeControllerProvider).nextPrayer(now);
+    final state = ref.watch(homeControllerProvider);
+    final zone = state.zone;
+    final info = state.nextPrayer(now);
 
     // Görünen vakitler ikiye bölünür: soldan sağa değil, yukarıdan aşağıya
     // okunur — 18 vaktin hepsi açıkken turktakvim'in 9+9 düzeniyle birebir
@@ -57,7 +53,9 @@ class PrayerGrid extends ConsumerWidget {
                     _PrayerRow(
                       prayer: prayer,
                       day: day,
-                      cityNow: cityNow,
+                      now: now,
+                      zone: zone,
+                      nextAt: info?.nextAt,
                       nextPrayer: info?.next,
                       currentPrayer: info?.current,
                     ),
@@ -74,7 +72,9 @@ class PrayerGrid extends ConsumerWidget {
                         _PrayerRow(
                           prayer: prayer,
                           day: day,
-                          cityNow: cityNow,
+                          now: now,
+                          zone: zone,
+                          nextAt: info?.nextAt,
                           nextPrayer: info?.next,
                           currentPrayer: info?.current,
                         ),
@@ -89,7 +89,9 @@ class PrayerGrid extends ConsumerWidget {
                         _PrayerRow(
                           prayer: prayer,
                           day: day,
-                          cityNow: cityNow,
+                          now: now,
+                          zone: zone,
+                          nextAt: info?.nextAt,
                           nextPrayer: info?.next,
                           currentPrayer: info?.current,
                         ),
@@ -109,14 +111,18 @@ class _PrayerRow extends ConsumerWidget {
   const _PrayerRow({
     required this.prayer,
     required this.day,
-    required this.cityNow,
+    required this.now,
+    required this.zone,
+    required this.nextAt,
     required this.nextPrayer,
     required this.currentPrayer,
   });
 
   final Prayer prayer;
   final PrayerDay day;
-  final DateTime cityNow;
+  final DateTime now;
+  final tz.Location zone;
+  final DateTime? nextAt;
   final Prayer? nextPrayer;
   final Prayer? currentPrayer;
 
@@ -125,19 +131,25 @@ class _PrayerRow extends ConsumerWidget {
     final theme = Theme.of(context);
     final language = Localizations.localeOf(context).languageCode;
     final time = day.timeOf(prayer);
-    final at = day.dateTimeOf(prayer);
+    final at = day.instantOf(prayer, zone);
 
     final rowState = switch (prayer) {
-      _ when prayer == nextPrayer => PrayerRowState.next,
+      // Yatsıdan sonra sıradaki vakit yarınındır; bugünün geçmiş İmsâk'i
+      // "sıradaki" diye işaretlenmesin.
+      _ when prayer == nextPrayer && at == nextAt => PrayerRowState.next,
       _ when prayer == currentPrayer => PrayerRowState.current,
-      _ when at != null && at.isBefore(cityNow) => PrayerRowState.past,
+      _ when at != null && !at.isAfter(now) => PrayerRowState.past,
       _ => PrayerRowState.upcoming,
     };
 
-    final notify = ref.watch(homeControllerProvider
-        .select((s) => s.settings.effectiveNotifyPrayers.contains(prayer)));
-    final notificationsOn = ref.watch(homeControllerProvider
-        .select((s) => s.settings.notificationsEnabled));
+    final notify = ref.watch(
+      homeControllerProvider.select(
+        (s) => s.settings.effectiveNotifyPrayers.contains(prayer),
+      ),
+    );
+    final notificationsOn = ref.watch(
+      homeControllerProvider.select((s) => s.settings.notificationsEnabled),
+    );
 
     final foreground = rowState.foreground(theme.colorScheme);
     final background = rowState.background(theme.colorScheme);
@@ -149,8 +161,11 @@ class _PrayerRow extends ConsumerWidget {
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () =>
-              ref.read(homeControllerProvider.notifier).toggleNotify(prayer),
+          onTap: prayer.isInChronologicalChain
+              ? () => ref
+                    .read(homeControllerProvider.notifier)
+                    .toggleNotify(prayer)
+              : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 9, 6, 9),
             child: Row(
@@ -177,9 +192,11 @@ class _PrayerRow extends ConsumerWidget {
                 SizedBox(
                   width: 26,
                   child: notify && notificationsOn
-                      ? Icon(Icons.notifications_active,
+                      ? Icon(
+                          Icons.notifications_active,
                           size: 15,
-                          color: foreground.withValues(alpha: 0.75))
+                          color: foreground.withValues(alpha: 0.75),
+                        )
                       : const SizedBox.shrink(),
                 ),
               ],

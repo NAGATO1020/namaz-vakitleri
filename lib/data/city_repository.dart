@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -42,11 +43,15 @@ class CityRepository {
     final existing = _indexes[source];
     if (existing != null) return Future.value(existing);
     return _loading[source] ??= () async {
-      final bytes = await rootBundle.load(source.cityAsset);
-      final index = await compute(_parseIndex, bytes.buffer.asUint8List());
-      _indexes[source] = index;
-      _loading.remove(source);
-      return index;
+      try {
+        final bytes = await rootBundle.load(source.cityAsset);
+        final index =
+            await compute(_parseIndex, Uint8List.sublistView(bytes));
+        return _indexes[source] = index;
+      } finally {
+        // Hata olursa sonraki arama yeniden deneyebilsin.
+        unawaited(_loading.remove(source));
+      }
     }();
   }
 
@@ -83,19 +88,6 @@ class CityRepository {
 
     final picked = [...starts, ...contains].take(limit);
     return [for (final i in picked) index.cityAt(i)];
-  }
-
-  /// Ülkelere göre gruplanmış tam liste — "ülke listesi" ekranı için.
-  Future<List<String>> countries() async => (await _load(_current)).countries;
-
-  Future<List<City>> citiesOfCountry(String country) async {
-    final index = await _load(_current);
-    final ci = index.countries.indexOf(country);
-    if (ci < 0) return const [];
-    return [
-      for (var i = 0; i < index.countryOf.length; i++)
-        if (index.countryOf[i] == ci) index.cityAt(i),
-    ];
   }
 }
 

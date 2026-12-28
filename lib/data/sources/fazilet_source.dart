@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/calendar_source.dart';
 import '../../core/prayer.dart';
+import '../../domain/city_zone.dart';
 import '../models/prayer_day.dart';
 import 'prayer_source.dart';
 
@@ -31,9 +31,7 @@ import 'prayer_source.dart';
 /// bu takvimde yok.
 class FaziletSource implements PrayerSource {
   FaziletSource({http.Client? client, this.timeout = const Duration(seconds: 20)})
-      : _client = client ?? http.Client() {
-    _ensureTimezones();
-  }
+      : _client = client ?? http.Client();
 
   static const String base = 'https://fazilettakvimi.com/api/cms';
 
@@ -54,14 +52,6 @@ class FaziletSource implements PrayerSource {
 
   final http.Client _client;
   final Duration timeout;
-
-  static bool _timezonesReady = false;
-
-  static void _ensureTimezones() {
-    if (_timezonesReady) return;
-    tzdata.initializeTimeZones();
-    _timezonesReady = true;
-  }
 
   @override
   CalendarSource get source => CalendarSource.fazilet;
@@ -86,8 +76,6 @@ class FaziletSource implements PrayerSource {
     required String raw,
     required int cityId,
   }) {
-    _ensureTimezones();
-
     final Object? decoded;
     try {
       decoded = jsonDecode(raw);
@@ -103,7 +91,6 @@ class FaziletSource implements PrayerSource {
 
     final cityName = (decoded['bolge_adi'] as String? ?? '').trim();
     final zoneName = (decoded['bolge_saatdilimi'] as String? ?? '').trim();
-    final location = _location(zoneName);
 
     final hijriByDate = <String, String>{
       for (final entry in (decoded['takvimler'] as List? ?? const []))
@@ -115,8 +102,11 @@ class FaziletSource implements PrayerSource {
     if (days.isEmpty) {
       throw CityNotSupportedException(cityId, 'vakit listesi boş');
     }
+    final location = CityZone.locate(zoneName);
+    if (location == null) {
+      throw PrayerNetworkException('Bilinmeyen saat dilimi: $zoneName');
+    }
 
-    final now = DateTime.now();
     final results = <PrayerFetchResult>[];
 
     for (final entry in days) {
@@ -148,7 +138,8 @@ class FaziletSource implements PrayerSource {
         region: '',
         latitude: 0,
         longitude: 0,
-        cityLocalNow: _nowIn(location, now),
+        cityLocalNow: null,
+        zoneName: zoneName,
       ));
     }
 
@@ -173,23 +164,6 @@ class FaziletSource implements PrayerSource {
     final local = tz.TZDateTime.from(utc.toUtc(), location);
     return '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
-  }
-
-  static DateTime _nowIn(tz.Location location, DateTime deviceNow) {
-    final local = tz.TZDateTime.from(deviceNow.toUtc(), location);
-    return DateTime(local.year, local.month, local.day, local.hour,
-        local.minute, local.second);
-  }
-
-  /// Bilinmeyen saat dilimi gelirse cihazınkine düşülür — vakitler yine
-  /// gösterilir, sadece başka bir saat dilimindeyken kayma olabilir.
-  static tz.Location _location(String name) {
-    if (name.isEmpty) return tz.local;
-    try {
-      return tz.getLocation(name);
-    } catch (_) {
-      return tz.local;
-    }
   }
 
   Future<String> _get(Uri uri) async {

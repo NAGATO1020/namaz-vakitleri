@@ -1,48 +1,41 @@
-import 'dart:io';
+import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/service_bridge.dart';
+import '../../state/app_state.dart';
 
-/// Kalıcı bildirimi ayakta tutar.
-///
-/// Bildirim üç yoldan geri gelir:
-///  1. Kullanıcı kaydırıp atarsa `setDeleteIntent` tetiklenir ve native taraf
-///     hemen yeniden basar (bkz. `PrayerAlarmReceiver`).
-///  2. Her vakit geçişinde `AlarmManager` bildirimi yeniden kurar.
-///  3. **Burada:** uygulama her öne geldiğinde yeniden kurulur — üretici
-///     arayüzleri bâzen bildirimi sessizce düşürüyor, bu son güvence.
-class NotificationKeeper extends StatefulWidget {
+/// Uygulama öne geldiğinde gün, saat dilimi, vakitler ve bildirimler tazelenir;
+/// ilk açılışta bildirim izni istenir (Android izni yalnızca bir iki kez sorar).
+class NotificationKeeper extends ConsumerStatefulWidget {
   const NotificationKeeper({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<NotificationKeeper> createState() => _NotificationKeeperState();
+  ConsumerState<NotificationKeeper> createState() => _NotificationKeeperState();
 }
 
-class _NotificationKeeperState extends State<NotificationKeeper>
+class _NotificationKeeperState extends ConsumerState<NotificationKeeper>
     with WidgetsBindingObserver {
-  bool get _relevant => !kIsWeb && Platform.isAndroid;
-
   @override
   void initState() {
     super.initState();
-    if (_relevant) WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(ServiceBridge.requestNotificationPermission());
   }
 
   @override
   void dispose() {
-    if (_relevant) WidgetsBinding.instance.removeObserver(this);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Veri zaten yayınlanmış durumda; native taraf yalnızca yeniden kurar.
-      ServiceBridge.syncSchedule();
+      unawaited(ref.read(homeControllerProvider.notifier).onResumed());
     }
   }
 

@@ -2,11 +2,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:namaz_vakitleri/core/prayer.dart';
+import 'package:namaz_vakitleri/domain/city_zone.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:namaz_vakitleri/data/models/prayer_day.dart';
 import 'package:namaz_vakitleri/data/turktakvim_parser.dart';
 
 String _fixture(String name) =>
     File('test/fixtures/$name').readAsStringSync();
+
+final zone = CityZone.locate('Europe/Zurich')!;
 
 void main() {
   group('TurktakvimParser', () {
@@ -76,7 +80,7 @@ void main() {
         date: DateTime(2026, 8, 20),
       );
       expect(result.day.date, DateTime(2026, 8, 20));
-      expect(result.cityLocalNow.day, 11); // yanıttaki "şimdi" hâlâ 11 Ağustos
+      expect(result.cityLocalNow!.day, 11); // yanıttaki "şimdi" hâlâ 11 Ağustos
       expect(result.day.timeOf(Prayer.imsak), '04:19');
       expect(result.day.hijriDate, "7 REBÎ'UL-EVVEL 1448");
     });
@@ -91,6 +95,22 @@ void main() {
       );
       expect(result.latitude, closeTo(-(33 + 52 / 60), 1e-9));
       expect(result.longitude, closeTo(151 + 12 / 60, 1e-9));
+    });
+
+    test('yıldızlı (takdirî) vakitler okunur', () {
+      // Berlin'in 21 Mayıs yanıtındaki biçim.
+      final fields = [
+        'Berlin', '52', '31', 'N', '13', '24', 'E', //
+        '*01:11', '*02:02', ...List.filled(16, '12:00'),
+        '28/12/2026 12:00:00', '4 ZİL-HİCCE 1447', 'Berlin',
+      ];
+      final day = TurktakvimParser.parse(
+        raw: fields.join(';'),
+        cityId: 1,
+        date: DateTime(2026, 5, 21),
+      ).day;
+      expect(day.timeOf(Prayer.imsak), '01:11');
+      expect(day.timeOf(Prayer.sabah), '02:02');
     });
 
     test('boş yanıt hata verir', () {
@@ -125,28 +145,28 @@ void main() {
     ).day;
 
     test('gündüz vakitleri kendi günündedir', () {
-      expect(day.dateTimeOf(Prayer.imsak), DateTime(2026, 8, 11, 3, 59));
-      expect(day.dateTimeOf(Prayer.yatsi), DateTime(2026, 8, 11, 22, 55));
-      expect(day.dateTimeOf(Prayer.isaiSani), DateTime(2026, 8, 11, 23, 12));
+      expect(day.instantOf(Prayer.imsak, zone), tz.TZDateTime(zone, 2026, 8, 11, 3, 59));
+      expect(day.instantOf(Prayer.yatsi, zone), tz.TZDateTime(zone, 2026, 8, 11, 22, 55));
+      expect(day.instantOf(Prayer.isaiSani, zone), tz.TZDateTime(zone, 2026, 8, 11, 23, 12));
     });
 
     test('gece yarısını geçen vakitler ertesi güne taşınır', () {
       // 00:28, 01:39, 02:50 → 12 Ağustos'un erken saatleri
-      expect(day.dateTimeOf(Prayer.geceYarisi), DateTime(2026, 8, 12, 0, 28));
-      expect(day.dateTimeOf(Prayer.teheccud), DateTime(2026, 8, 12, 1, 39));
-      expect(day.dateTimeOf(Prayer.seher), DateTime(2026, 8, 12, 2, 50));
+      expect(day.instantOf(Prayer.geceYarisi, zone), tz.TZDateTime(zone, 2026, 8, 12, 0, 28));
+      expect(day.instantOf(Prayer.teheccud, zone), tz.TZDateTime(zone, 2026, 8, 12, 1, 39));
+      expect(day.instantOf(Prayer.seher, zone), tz.TZDateTime(zone, 2026, 8, 12, 2, 50));
     });
 
     test('Kıble Sâati zincire girmez, günün içinde kalır', () {
       // 11:06, kendinden önceki İşâ-i Sânî'den (23:12) küçük olmasına rağmen
       // ertesi güne kaymamalı.
-      expect(day.dateTimeOf(Prayer.kibleSaati), DateTime(2026, 8, 11, 11, 6));
+      expect(day.instantOf(Prayer.kibleSaati, zone), tz.TZDateTime(zone, 2026, 8, 11, 11, 6));
     });
 
     test('zincirdeki vakitler kronolojik sıradadır', () {
       DateTime? previous;
       for (final p in Prayer.chain) {
-        final at = day.dateTimeOf(p);
+        final at = day.instantOf(p, zone);
         expect(at, isNotNull, reason: p.nameTr);
         if (previous != null) {
           expect(at!.isAfter(previous), isTrue,

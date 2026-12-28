@@ -164,6 +164,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No saved times for this day. Connect and download.';
 
   @override
+  String get errorNotPublished =>
+      'The calendar has not published times for this day yet. Try again later, or choose the other calendar in settings.';
+
+  @override
   String get errorCityNotSupported =>
       'Prayer times cannot be calculated for this city. At latitudes where the sun does not set below the horizon the times are undefined; please pick a nearby city.';
 
@@ -204,20 +208,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get retentionNote =>
-      'Times older than a month are deleted to save space.';
-
-  @override
   String get holyDayToday => 'TODAY IS A HOLY DAY';
 
   @override
   String get holyDaysUpcoming => 'Upcoming holy days';
-
-  @override
-  String get holyDaysTitle => 'Holy days';
-
-  @override
-  String get holyDaysEmpty => 'Connect to the internet to load holy days';
 
   @override
   String daysAway(int days) {
@@ -260,10 +254,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateUpToDate => 'You are on the latest version';
-
-  @override
-  String get autoNextMonth =>
-      'Next month downloads automatically before this one ends';
 
   @override
   String get sourceTitle => 'Source';
@@ -313,30 +303,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get later => 'Later';
 
   @override
-  String get notificationChannelPrayerName => 'Prayer alerts';
+  String get updateInstalling => 'Installing…';
 
   @override
-  String get notificationChannelPrayerDescription =>
-      'Notification when a prayer time begins';
+  String get updateCheckFailed => 'Could not check for updates';
 
   @override
-  String get notificationChannelOngoingName => 'Persistent prayer notification';
+  String get reliabilityTitle => 'Keep notifications running';
 
   @override
-  String get notificationChannelOngoingDescription =>
-      'Times and countdown in the status bar';
+  String get autostartTitle => 'Autostart';
 
   @override
-  String notificationPrayerEntered(String prayer) {
-    return '$prayer has begun';
-  }
+  String get autostartSubtitle =>
+      'Some phones close the app and remove the notification. Allow Namaz Vakitleri on the screen that opens.';
 
   @override
-  String get widgetNextPrayerName => 'Next prayer';
+  String get diagnosticsTitle => 'Diagnostics';
 
   @override
-  String get widgetDailyTimesName => 'Today\'s times';
+  String get diagnosticsSubtitle =>
+      'Permissions and why the app was last closed';
 
   @override
-  String get widgetCompactName => 'Compact time';
+  String get diagnosticsCopy => 'Copy';
+
+  @override
+  String get diagnosticsCopied => 'Diagnostics copied';
+
+  @override
+  String get computedToday =>
+      'Türkiye Takvimi has no times for today; these are calculated.';
+
+  @override
+  String get computedMonth =>
+      '* Türkiye Takvimi has not published these days yet; times are calculated.';
+
+  @override
+  String get computedOwn =>
+      'Times are calculated on the phone: imsak 19°, isha 17°, with temkin (pre-1983 method).';
+
+  @override
+  String get computedRules =>
+      'Temkin is measured from the city\'s Türkiye Takvimi times. In northern cities where the sun does not sink low enough in summer, some times cannot be calculated.';
+
+  @override
+  String get sourceOwn => '18 times · pre-1983 method, calculated offline';
 }

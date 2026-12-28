@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../core/prayer.dart';
@@ -21,12 +22,6 @@ class WidgetBridge {
   /// iOS'ta widget uzantısıyla paylaşılan App Group.
   static const String iosAppGroup = 'group.com.tunahan.namazvakitleri';
 
-  static const _providers = <String>[
-    'NextPrayerWidgetProvider',
-    'DailyTimesWidgetProvider',
-    'CompactWidgetProvider',
-  ];
-
   static bool _initialised = false;
 
   static Future<void> ensureInitialised() async {
@@ -41,7 +36,53 @@ class WidgetBridge {
   /// susmasına yol açıyordu. Elde ne varsa (turktakvim'de bir aylık indirme
   /// yapıldıysa bir ay) yazınca bildirim internetsiz de haftalarca doğru
   /// çalışıyor.
-  static const int publishedDayCount = 40;
+  static const int publishedDayCount = 380;
+
+  /// Native tarafın uygulama kapalıyken indirdiği günler.
+  ///
+  /// Arka plan yenilemesi yalnızca native depoya yazar. Uygulama kendi
+  /// önbelleğini yayınlamadan önce bunları almazsa, internetsiz bir açılış
+  /// native tarafın güncel günlerini siler ve bildirimi kapatırdı. Başka bir
+  /// şehrin ya da takvimin verisiyse boş döner.
+  static Future<List<PrayerDay>> readDays(AppSettings settings) async {
+    try {
+      await ensureInitialised();
+      final source = await HomeWidget.getWidgetData<String>('source');
+      final city = await HomeWidget.getWidgetData<String>('city_id');
+      if (source != settings.source.id || city != '${settings.cityId}') {
+        return const [];
+      }
+      return decodeDays(
+        await HomeWidget.getWidgetData<String>('days') ?? '',
+        settings.cityId,
+      );
+    } on MissingPluginException {
+      return const [];
+    } catch (e) {
+      debugPrint('Native günler okunamadı: $e');
+      return const [];
+    }
+  }
+
+  /// [encodeDays] çıktısını geri çözer; bozuk satırlar atlanır.
+  static List<PrayerDay> decodeDays(String raw, int cityId) {
+    final days = <PrayerDay>[];
+    for (final line in raw.split('\n')) {
+      final parts = line.split('\t');
+      final date = DateTime.tryParse(parts.first);
+      if (parts.length < 2 || date == null) continue;
+      final times = parts[1].split(',');
+      if (times.length != Prayer.values.length) continue;
+      days.add(PrayerDay(
+        cityId: cityId,
+        date: DateTime(date.year, date.month, date.day),
+        times: [for (final t in times) t.isEmpty ? null : t],
+        hijriDate: parts.length > 2 ? parts[2] : '',
+        computed: parts.length > 3 && parts[3] == 'h',
+      ));
+    }
+    return days;
+  }
 
   /// Vakitleri ve ilgili ayarları yayınlar.
   ///
@@ -50,8 +91,8 @@ class WidgetBridge {
   static Future<void> publish({
     required AppSettings settings,
     required List<PrayerDay> days,
+    required String zoneOffsets,
   }) async {
-    if (days.isEmpty) return;
     try {
       await ensureInitialised();
       await Future.wait([
@@ -64,10 +105,10 @@ class WidgetBridge {
             AppSettings.encodePrayers(settings.effectiveVisiblePrayers)),
         HomeWidget.saveWidgetData(
             'notify_prayers', AppSettings.encodePrayers(settings.effectiveNotifyPrayers)),
-        // Sayılar platform kanalında Int/Long arasında gidip geldiği için
-        // native tarafta belirsizlik olmasın diye metin olarak yazılıyor.
+        // Bütün native hesap bu dilimle yapılır.
         HomeWidget.saveWidgetData(
-            'city_offset_minutes', '${settings.cityOffsetMinutes}'),
+            'city_zone', settings.cityZone),
+        HomeWidget.saveWidgetData('zone_offsets', zoneOffsets),
         // Native taraf cihaz dilini kendisi çözemesin diye **etkin** dili
         // yazıyoruz: ayarda "sistem dili" seçiliyse cihazın dilini gönderiyoruz.
         // Aksi hâlde arayüz İngilizceyken bildirim Türkçe kalıyordu.
@@ -76,27 +117,16 @@ class WidgetBridge {
             'persistent_enabled', settings.persistentNotification),
         HomeWidget.saveWidgetData(
             'notifications_enabled', settings.notificationsEnabled),
-        HomeWidget.saveWidgetData(
-            'show_seconds', settings.showSecondsInCountdown),
         HomeWidget.saveWidgetData('prayer_names_tr',
             Prayer.values.map((p) => p.nameTr).join('|')),
         HomeWidget.saveWidgetData('prayer_names_en',
             Prayer.values.map((p) => p.nameEn).join('|')),
       ]);
-      await _refreshAll();
+    } on MissingPluginException {
+      // Testlerde native taraf yok.
     } catch (e, s) {
       // Widget güncellemesi uygulamanın açılmasını engellememeli.
       debugPrint('WidgetBridge.publish başarısız: $e\n$s');
-    }
-  }
-
-  static Future<void> _refreshAll() async {
-    for (final provider in _providers) {
-      await HomeWidget.updateWidget(
-        name: provider,
-        androidName: provider,
-        iOSName: provider,
-      );
     }
   }
 
@@ -114,7 +144,8 @@ class WidgetBridge {
     return sorted
         .take(publishedDayCount)
         .map((d) =>
-            '${PrayerDay.dateKey(d.date)}\t${encodeTimes(d)}\t${d.hijriDate}')
+            '${PrayerDay.dateKey(d.date)}\t${encodeTimes(d)}\t${d.hijriDate}'
+            '${d.computed ? '\th' : ''}')
         .join('\n');
   }
 

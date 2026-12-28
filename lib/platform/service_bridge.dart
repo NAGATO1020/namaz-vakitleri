@@ -19,9 +19,6 @@ class ServiceBridge {
   /// kurulur, kalıcı bildirim ve widget'lar tazelenir.
   static Future<void> syncSchedule() => _invoke<void>('syncSchedule');
 
-  /// Bildirimler tamamen kapatıldığında.
-  static Future<void> cancelAll() => _invoke<void>('cancelAll');
-
   static Future<bool> notificationsAllowed() async =>
       await _invoke<bool>('notificationsAllowed') ?? false;
 
@@ -56,20 +53,35 @@ class ServiceBridge {
   static Future<void> openInstallPermissionSettings() =>
       _invoke<void>('openInstallPermissionSettings');
 
-  /// İndirilen APK için sistemin kurulum ekranını açar.
-  ///
-  /// Android, bir uygulamanın başka bir uygulamayı sessizce kurmasına izin
-  /// vermez; son onay her hâlükârda kullanıcıdadır.
-  static Future<bool> installApk(String path) async {
-    if (!_supported) return false;
-    try {
-      return await _channel
-              .invokeMethod<bool>('installApk', {'path': path}) ??
-          false;
-    } on PlatformException catch (e) {
-      debugPrint('installApk başarısız: ${e.message}');
-      return false;
-    }
+  /// Telefonun IANA saat dilimi (`Europe/Zurich`); öğrenilemezse boş.
+  static Future<String> deviceTimeZone() async =>
+      await _invoke<String>('deviceTimeZone') ?? '';
+
+  /// Tanılama dökümü — yalnızca ekranda gösterilir, bir yere gönderilmez.
+  static Future<String> diagnostics() async =>
+      await _invoke<String>('diagnostics') ?? '';
+
+  /// Üreticinin "otomatik başlatma" ekranı; yoksa uygulama ayarları.
+  static Future<void> openAutostartSettings() =>
+      _invoke<void>('openAutostartSettings');
+
+  /// Yeni sürüm bilgisi ya da `null`. Ağ hatasını fırlatır.
+  static Future<Map<String, String>?> checkUpdate() async {
+    if (!_supported) return null;
+    return _channel.invokeMapMethod<String, String>('checkUpdate');
+  }
+
+  /// Sürümü indirir, doğrular ve kurar; ilerlemeyi [onProgress] ile bildirir.
+  static Future<void> installUpdate(
+    Map<String, String> release,
+    void Function(double fraction) onProgress,
+    void Function() onFailed,
+  ) async {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'updateProgress') onProgress(call.arguments as double);
+      if (call.method == 'updateFailed') onFailed();
+    });
+    await _channel.invokeMethod<void>('installUpdate', release);
   }
 
   static Future<T?> _invoke<T>(String method) async {

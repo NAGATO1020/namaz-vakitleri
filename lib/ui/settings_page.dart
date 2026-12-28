@@ -7,7 +7,9 @@ import '../core/prayer.dart';
 import '../data/update_service.dart';
 import '../l10n/app_localizations.dart';
 import '../state/app_state.dart';
+import '../platform/service_bridge.dart';
 import 'city_search_page.dart';
+import 'diagnostics_page.dart';
 import 'widgets/permission_cards.dart';
 import 'widgets/update_card.dart';
 
@@ -48,7 +50,9 @@ class SettingsPage extends ConsumerWidget {
                     value: source,
                     title: Text(source.displayName),
                     subtitle: Text(
-                      source.supportsArbitraryDate
+                      source == CalendarSource.hesap
+                          ? l10n.sourceOwn
+                          : source.supportsArbitraryDate
                           ? l10n.sourceFull(source.supportedPrayers.length)
                           : l10n.sourceLimited(source.supportedPrayers.length),
                     ),
@@ -172,7 +176,8 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             for (final prayer in Prayer.values)
-              if (prayer.isInChronologicalChain)
+              if (prayer.isInChronologicalChain &&
+                  settings.source.supportedPrayers.contains(prayer))
                 CheckboxListTile(
                   dense: true,
                   value: settings.notifyPrayers.contains(prayer),
@@ -182,7 +187,14 @@ class SettingsPage extends ConsumerWidget {
           ],
 
           _SectionTitle(l10n.sourceTitle),
-          ListTile(
+          if (settings.source == CalendarSource.hesap)
+            ListTile(
+              leading: const Icon(Icons.calculate_outlined),
+              title: Text(l10n.computedOwn),
+              subtitle: Text(l10n.computedRules),
+            )
+          else
+            ListTile(
             leading: const Icon(Icons.public),
             title: Text(l10n.sourceNote(settings.source.displayName)),
             subtitle: Text(l10n.openSource(
@@ -193,6 +205,23 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
 
+          _SectionTitle(l10n.reliabilityTitle),
+          ListTile(
+            leading: const Icon(Icons.rocket_launch_outlined),
+            title: Text(l10n.autostartTitle),
+            subtitle: Text(l10n.autostartSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: ServiceBridge.openAutostartSettings,
+          ),
+          ListTile(
+            leading: const Icon(Icons.fact_check_outlined),
+            title: Text(l10n.diagnosticsTitle),
+            subtitle: Text(l10n.diagnosticsSubtitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const DiagnosticsPage()),
+            ),
+          ),
           const _VersionTile(),
         ],
       ),
@@ -206,6 +235,12 @@ Future<void> _confirmSourceChange(
   WidgetRef ref,
   CalendarSource target,
 ) async {
+  final current = ref.read(homeControllerProvider).settings.source;
+  if (target.sharesCitiesWith(current)) {
+    // Şehir ve inen vakitler korunur; soracak bir şey yok.
+    await ref.read(homeControllerProvider.notifier).setSource(target);
+    return;
+  }
   final l10n = AppLocalizations.of(context);
   final confirmed = await showDialog<bool>(
     context: context,
@@ -245,33 +280,41 @@ class _VersionTile extends ConsumerStatefulWidget {
 class _VersionTileState extends ConsumerState<_VersionTile> {
   String? _version;
   bool _checking = false;
+  AppRelease? _release;
 
   @override
   void initState() {
     super.initState();
     UpdateService.currentVersion().then((v) {
-      if (mounted) setState(() => _version = v.name);
+      if (mounted) setState(() => _version = v);
     });
   }
 
   Future<void> _check() async {
     setState(() => _checking = true);
-    final release = await ref.read(updateServiceProvider).check();
+    AppRelease? release;
+    var failed = false;
+    try {
+      release = await ref.read(updateServiceProvider).check();
+    } catch (_) {
+      failed = true;
+    }
     if (!mounted) return;
-    setState(() => _checking = false);
-
+    setState(() {
+      _checking = false;
+      _release = release;
+    });
+    if (release != null) return; // kart hemen altta beliriyor
     final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(release == null
-          ? l10n.updateUpToDate
-          : l10n.updateAvailable(release.versionName)),
+      content: Text(failed ? l10n.updateCheckFailed : l10n.updateUpToDate),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ListTile(
+    final tile = ListTile(
       leading: const Icon(Icons.info_outline),
       title: Text(_version == null
           ? l10n.updateCheck
@@ -283,6 +326,15 @@ class _VersionTileState extends ConsumerState<_VersionTile> {
           : null,
       onTap: _checking ? null : _check,
     );
+    final release = _release;
+    if (release == null) return tile;
+    return Column(children: [
+      tile,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: UpdateCard(release: release),
+      ),
+    ]);
   }
 }
 
@@ -297,7 +349,11 @@ class _SectionTitle extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
       child: Text(
-        text.toUpperCase(),
+        // Dart'ın büyük harfe çevirmesi Türkçedeki i → İ'yi bilmez.
+        (Localizations.localeOf(context).languageCode == 'tr'
+                ? text.replaceAll('i', 'İ')
+                : text)
+            .toUpperCase(),
         style: theme.textTheme.labelMedium?.copyWith(
           color: theme.colorScheme.primary,
           fontWeight: FontWeight.w700,

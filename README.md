@@ -37,8 +37,10 @@ seçilir — iki kaynağın şehir kimlikleri ve hesap usûlleri farklıdır.
   Ramazân ve bayram günleri — turktakvim'in kendi listesinden.
 - **Üç widget**: sıradaki vakit (2×1), günün vakitleri (4×2), kompakt (1×1).
 - **Açık/koyu tema**, **Türkçe/İngilizce**.
-- **Havadan güncelleme**: yeni sürüm çıkınca uygulama haber verir, tek
-  dokunuşla iner (bkz. [tool/RELEASE.md](tool/RELEASE.md)).
+- **Havadan güncelleme**: yeni sürümü uygulama kendisi bulur; Android 12+ üzerinde
+  onay sormadan kurar (bkz. [tool/RELEASE.md](tool/RELEASE.md)).
+- **Tanılama**: izinler ve Android'in uygulamayı en son neden kapattığı
+  Ayarlar'da görülür; hiçbir yere gönderilmez.
 
 ## Veri kaynakları
 
@@ -82,25 +84,15 @@ istenmez; bir aylık indirme 31 istektir ve istekler arasında bekleme vardır.
 - Kutup bölgesindeki şehirlerde (ör. Longyearbyen) güneş ufkun altına inmediği
   için vakitler tanımsızdır; servis **HTTP 500** döner. Uygulama bunu ayrı bir
   hata olarak ele alıp "yakın bir şehir seçin" der.
-- Vakitler **şehrin yerel saatiyle** gelir. Cihaz başka bir saat dilimindeyse
-  geri sayım kayardı; bu yüzden yanıttaki "şehrin şimdiki saati" alanı ile
-  cihaz saati arasındaki fark hesaplanıp (en yakın 15 dakikaya yuvarlanarak)
-  saklanır. Bu fark **sâbit değildir**: yaz saatini kimi ülke uyguluyor kimi
-  uygulamıyor (Türkiye 2016'dan beri saatini değiştirmiyor, Avrupa yılda iki
-  kez değiştiriyor), uygulayanlar da aynı günde geçmiyor. Yâni İstanbul'u
-  seçmiş bir İsviçre telefonunda fark yazın 1, kışın 2 saat. Bu yüzden fark
-  her yenilemede baştan çıkarılır — Fazilet'te yanıttaki IANA bölge adından
-  **hesaplanarak**, turktakvim'de şehrin bildirdiği saatten. Arka plan
-  yenilemesi de (gece 03:00) farkı tâzeler, böylece uygulama açılmasa bile
-  geçişin ertesi günü kendini toparlar.
-- **Yaz saati geçişleri.** Saatlerin geri alındığı gün 25, ileri alındığı gün
-  23 saat sürer. Vakitler bu yüzden gün başına süre **eklenerek** değil, takvim
-  alanlarından (gün + "HH:mm") kurulur; eklemek bütün vakitleri geçiş günü bir
-  saat kaydırıyordu. Saatlerin ileri alındığı gece atlanan saate düşen bir
-  vakit (ör. Seher 02:50) o gün hiç yaşanmaz; geçişin sonuna taşınır.
-  Kurulmuş alarmlar mutlak zamana bağlı olduğu için geçişte kayabilir:
-  bildirim basılmadan önce vakit yeniden hesaplanıp denk gelip gelmediğine
-  bakılır, denk gelmiyorsa basılmaz.
+- Vakitler **şehrin yerel saatiyle** gelir. Uygulama şehrin **IANA saat dilimini**
+  (`Europe/Zurich`) saklar ve bütün hesabı gerçek anlarla yapar; yaz saatinin ne
+  zaman başlayıp bittiğini dilimin kendisi bilir. Fazilet dilimi verir;
+  turktakvim için ülke, koordinat ve şehrin bildirdiği saatten bulunur
+  (`lib/domain/city_zone.dart`). 1.x sürümleri şehirle telefon arasındaki farkı
+  sayı olarak saklıyordu; bu sayı her yaz saati geçişinde bir saat yanlışa
+  düşüyor, vakitler doğru görünürken bildirim erken geliyordu.
+- Türkiye Takvimi yeni yılın vakitlerini yıl sonuna doğru yükler; o güne dek
+  servis 500 döner. Uygulama bunu "şehir desteklenmiyor"dan ayırır.
 - Gece Yarısı, Teheccüd ve Seher takvim olarak **ertesi güne** düşer. Vakitler
   kronolojik bir zincir olarak çözülür: bir vakit kendinden öncekinden küçükse
   gün bir artar. Kıble Sâati bu zincire girmez.
@@ -114,23 +106,30 @@ lib/
   data/turktakvim_*.dart    API ve ayrıştırıcı
   data/city_repository.dart Çevrimdışı şehir listesi (assets/cities.tsv.gz)
   data/prayer_repository.dart  sqflite önbelleği + aylık indirme
-  domain/next_prayer.dart   Sıradaki vakit, geri sayım, saat dilimi farkı
+  domain/next_prayer.dart   Sıradaki vakit ve geri sayım
+  domain/city_zone.dart     Şehrin saat dilimi
   platform/                 Native tarafa köprüler
   state/app_state.dart      Riverpod durumu
   ui/                       Ekranlar
 android/app/src/main/kotlin/com/tunahan/namaz_vakitleri/
-  PrayerStore.kt            Flutter'ın yazdığı veriyi okur
-  PrayerSchedule.kt         Sıradaki vakit hesabı (Dart'takinin aynısı)
+  PrayerEngine.kt           Her uyanışta çalışan tek adım (tick)
+  PrayerStore.kt            Flutter ile paylaşılan veri
+  PrayerSchedule.kt         Vakitlerin gerçek anları, sıradaki vakit
+  AlarmScheduler.kt         Uyanışlar: sıradaki vakit, 15 dakikalık ağ, 03:00
+  DailyRefresh.kt           Vakitleri uygulama açılmadan tazeler
   OngoingContent.kt         Kalıcı bildirim ne göstersin (saf karar, testli)
   OngoingNotification.kt    Kalıcı bildirim
   OngoingService.kt         Bildirimi taşıyan ön plan servisi
-  AlarmScheduler.kt         Vakit alarmları
+  SelfUpdater.kt, UpdateJob.kt  Havadan güncelleme
+  Diagnostics.kt, EventLog.kt   Tanılama ekranı
   widget/                   Üç widget
 ```
 
-Kalıcı bildirimdeki ve widget'lardaki geri sayım `Chronometer` ile yapılır:
-sayacı sistem işletir, arka planda hesap yürütülmez. Bildirim yalnızca vakit
-değiştiğinde `AlarmManager` ile yeniden kurulur.
+Her uyanış (alarm, yeniden başlatma, saat değişimi, uygulamanın açılması) aynı
+`PrayerEngine.tick` adımını çalıştırır: son uyanıştan beri **gerçekten giren**
+vakitleri bildirir, kalıcı bildirimi ve widget'ları tazeler, sıradaki uyanışı
+kurar. Karar alarmın taşıdığı bilgiye değil o anki saate bakar. Geri sayımı
+`Chronometer` ile sistem işletir.
 
 Kalıcı bildirim `OngoingService` adlı bir ön plan servisine (`specialUse`)
 bağlıdır. Servis iş yapmaz; sıradan bir bildirim, üretici pil yönetimi
@@ -143,8 +142,8 @@ fırsatta (vakit alarmı, uygulama açılışı) servise alınır.
 izin: Android 12'den beri arka plandan ön plan servisi başlatmak yasak, ama tam
 zamanlı bir alarmın yayınını işlerken serbest. Yaklaşık alarmla uyanan emniyet
 ağı bildirimi servise alamıyor, yalnızca sıradan bildirim basabiliyordu — sistem
-de onu silmeye devam ediyordu. Her vuruşta vakit alarmları da yeniden kurulur,
-böylece saat ya da yaz saati değişimi en geç 15 dakikada kendini düzeltir.
+de onu silmeye devam ediyordu. Vakte 25 dakikadan az kaldıysa bu alarm kurulmaz;
+Doze'da araya giren uyanış vakit alarmını geciktirebilir.
 
 ## Geliştirme
 
@@ -157,7 +156,7 @@ flutter analyze
 ```
 
 ```bash
-flutter build apk --release
+flutter build apk --release --split-per-abi
 ```
 
 Android tarafındaki zamanlama mantığının testleri:

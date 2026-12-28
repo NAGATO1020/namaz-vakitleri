@@ -1,3 +1,5 @@
+import 'package:timezone/timezone.dart' as tz;
+
 import '../core/prayer.dart';
 import '../data/models/prayer_day.dart';
 
@@ -6,6 +8,7 @@ class NextPrayerInfo {
   const NextPrayerInfo({
     required this.next,
     required this.nextAt,
+    required this.nextTime,
     required this.remaining,
     this.current,
     this.currentAt,
@@ -14,8 +17,11 @@ class NextPrayerInfo {
   /// Sıradaki vakit.
   final Prayer next;
 
-  /// Sıradaki vaktin **şehir yerel saatiyle** zamanı.
+  /// Sıradaki vaktin gerçek ânı.
   final DateTime nextAt;
+
+  /// Takvimde yazan saat ("13:48").
+  final String nextTime;
 
   /// Sıradaki vakte kalan süre.
   final Duration remaining;
@@ -37,26 +43,6 @@ class NextPrayerInfo {
 }
 
 class NextPrayerCalculator {
-  /// Şehrin saat dilimi ile cihazın saati arasındaki fark.
-  ///
-  /// API her yanıtta şehrin o andaki yerel saatini verir; cihaz saatiyle farkı
-  /// almak şehrin offset'ini verir. Ağ gecikmesinden gelen saniyelik gürültüyü
-  /// atmak için en yakın 15 dakikaya yuvarlanır — dünyadaki bütün saat dilimi
-  /// offset'leri 15 dakikanın katıdır.
-  static Duration cityOffset({
-    required DateTime cityLocalNow,
-    required DateTime deviceNow,
-  }) {
-    final diff = cityLocalNow.difference(deviceNow).inSeconds;
-    const quarter = 15 * 60;
-    final rounded = (diff / quarter).round() * quarter;
-    return Duration(seconds: rounded);
-  }
-
-  /// Cihaz saatini şehrin yerel saatine çevirir.
-  static DateTime toCityTime(DateTime deviceNow, Duration offset) =>
-      deviceNow.add(offset);
-
   /// [candidates] arasından sıradaki vakti bulur.
   ///
   /// [yesterday] ve [tomorrow] verildiğinde gece yarısı çevresindeki geçişler
@@ -66,8 +52,9 @@ class NextPrayerCalculator {
   ///
   /// Hiçbir aday bulunamazsa `null` döner (veri yok ya da hepsi geçmişte).
   static NextPrayerInfo? compute({
-    required DateTime cityNow,
-    required PrayerDay today,
+    required DateTime now,
+    required tz.Location zone,
+    PrayerDay? today,
     PrayerDay? yesterday,
     PrayerDay? tomorrow,
     Set<Prayer>? candidates,
@@ -77,15 +64,15 @@ class NextPrayerCalculator {
         .toSet();
     if (wanted.isEmpty) return null;
 
-    final entries = <(Prayer, DateTime)>[];
+    final entries = <(Prayer, DateTime, String)>[];
     final seen = <String>{};
     for (final day in [yesterday, today, tomorrow]) {
       if (day == null) continue;
       for (final p in wanted) {
-        final at = day.dateTimeOf(p);
+        final at = day.instantOf(p, zone);
         if (at == null) continue;
         if (seen.add('${p.index}@${at.millisecondsSinceEpoch}')) {
-          entries.add((p, at));
+          entries.add((p, at, day.timeOf(p)!));
         }
       }
     }
@@ -93,10 +80,10 @@ class NextPrayerCalculator {
 
     entries.sort((a, b) => a.$2.compareTo(b.$2));
 
-    (Prayer, DateTime)? current;
-    (Prayer, DateTime)? next;
+    (Prayer, DateTime, String)? current;
+    (Prayer, DateTime, String)? next;
     for (final e in entries) {
-      if (e.$2.isAfter(cityNow)) {
+      if (e.$2.isAfter(now)) {
         next = e;
         break;
       }
@@ -107,7 +94,8 @@ class NextPrayerCalculator {
     return NextPrayerInfo(
       next: next.$1,
       nextAt: next.$2,
-      remaining: next.$2.difference(cityNow),
+      nextTime: next.$3,
+      remaining: next.$2.difference(now),
       current: current?.$1,
       currentAt: current?.$2,
     );
@@ -115,12 +103,11 @@ class NextPrayerCalculator {
 
   /// "05:23:11" / "23:11" biçiminde geri sayım metni.
   ///
-  /// Kalan süre **yukarı** yuvarlanır: 9,4 sn "10" değil "10" saniye kala
-  /// değil — 9,4 sn kaldıysa ekranda 10 yazar ve tam 1 saniye boyunca öyle
-  /// kalır. Aşağı yuvarlansaydı (varsayılan davranış) örnekleme anına göre
-  /// aynı sayı iki kez görünüp sonra bir sayı atlanıyordu; sayaç donup
-  /// zıplıyor gibi duruyordu.
-  static String formatCountdown(Duration d, {bool withSeconds = true}) {
+  /// Kalan süre **yukarı** yuvarlanır: 9,4 sn kaldıysa ekranda 10 yazar.
+  /// Aşağı yuvarlansaydı örnekleme ânına göre aynı sayı iki kez görünüp sonra
+  /// bir sayı atlanırdı.
+  static String formatCountdown(Duration d,
+      {bool withSeconds = true, bool english = false}) {
     final total = d.isNegative
         ? Duration.zero
         : Duration(milliseconds: (d.inMilliseconds / 1000).ceil() * 1000);
@@ -129,7 +116,7 @@ class NextPrayerCalculator {
     final s = total.inSeconds.remainder(60);
     final mm = m.toString().padLeft(2, '0');
     if (!withSeconds) {
-      return h > 0 ? '$h:$mm' : '$mm dk';
+      return h > 0 ? '$h:$mm' : '$mm ${english ? 'min' : 'dk'}';
     }
     final ss = s.toString().padLeft(2, '0');
     return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';

@@ -1,0 +1,252 @@
+import 'dart:math' as math;
+
+import 'package:timezone/timezone.dart' as tz;
+
+import '../core/prayer.dart';
+import '../data/models/prayer_day.dart';
+import 'city_zone.dart';
+
+/// Vakitleri güneşin konumundan hesaplar: 1983 öncesi usûl.
+///
+/// | Vakit | Kural |
+/// |---|---|
+/// | İmsâk | güneş ufkun 19° altında, temkin düşülür |
+/// | Sabâh | 18° altında |
+/// | Güneş | doğuş, temkin düşülür |
+/// | İşrak | 5° yüksekte, temkin eklenir |
+/// | Öğle | zevâl + temkin; Kerâhet: zevâl − temkin |
+/// | İkindi / Asr-ı Sânî | gölge bir / iki cisim boyu uzayınca + temkin |
+/// | Akşam | batış + temkin |
+/// | Yatsı / İşâ-i Sânî | 17° / 19° altında + temkin |
+/// | Gece Yarısı, Teheccüd, Seher | akşam–imsâk arasının 1/2, 2/3, 5/6'sı |
+/// | Kıble Sâati | güneş kıble yönündeyken |
+///
+/// 17°, 19° ve temkin kuralları iki takvimin kendi açıklamalarından alındı;
+/// kalanı Türkiye Takvimi'nin 2026 vakitlerinden (6 şehir, 162 gün) ölçüldü.
+/// Aynı vakitlerle sınanıyor: `test/prayer_calculator_test.dart`.
+///
+/// Güneşin yeterince alçalmadığı gecelerde (kuzey şehirlerinde yazın) imsâk ve
+/// yatsı **hesaplanmaz**; takvimlerin o geceler verdiği vakitler takdirîdir ve
+/// kuralı bilinmiyor.
+class PrayerCalculator {
+  PrayerCalculator({
+    required this.latitude,
+    required this.longitude,
+    required this.zone,
+    double? temkin,
+  }) : temkin = temkin ?? defaultTemkin(latitude);
+
+  final double latitude;
+  final double longitude;
+  final tz.Location zone;
+
+  /// Dakika. Şehrin bütününü kapsayan düzeltme.
+  final double temkin;
+
+  /// Resmî vakti hiç görülmemiş şehir için, ölçülen altı şehre göre.
+  static double defaultTemkin(double latitude) {
+    const known = [(0.0, 8.0), (21.4, 8.7), (40.0, 11.1), (46.8, 11.2), (52.5, 13.3), (60.0, 15.0)];
+    final lat = latitude.abs();
+    for (var i = 1; i < known.length; i++) {
+      final (l0, t0) = known[i - 1];
+      final (l1, t1) = known[i];
+      if (lat <= l1) return t0 + (t1 - t0) * (lat - l0) / (l1 - l0);
+    }
+    return known.last.$2;
+  }
+
+  /// Temkini şehrin eldeki resmî vakitlerinden bulur; veri yoksa `null`.
+  static double? calibrate({
+    required double latitude,
+    required double longitude,
+    required tz.Location zone,
+    required Iterable<PrayerDay> official,
+  }) {
+    final bare = PrayerCalculator(
+        latitude: latitude, longitude: longitude, zone: zone, temkin: 0);
+    final found = <double>[];
+    for (final day in official) {
+      for (final p in const [Prayer.ogle, Prayer.ikindi, Prayer.yatsi]) {
+        final real = day.instantOf(p, zone);
+        final base = bare._instants(day.date)[p.index];
+        if (real == null || base == null) continue;
+        found.add(real.difference(base).inSeconds / 60);
+      }
+    }
+    if (found.isEmpty) return null;
+    found.sort();
+    final middle = found[found.length ~/ 2];
+    // Akla yakın değilse (yanlış koordinat, takdirî vakit) kullanılmaz.
+    return middle >= 4 && middle <= 25 ? middle : null;
+  }
+
+  PrayerDay day(int cityId, DateTime date) {
+    final instants = _instants(date);
+    return PrayerDay(
+      cityId: cityId,
+      date: DateTime(date.year, date.month, date.day),
+      times: [
+        for (final p in Prayer.values) _format(p, instants[p.index]),
+      ],
+      hijriDate: '',
+      computed: true,
+    );
+  }
+
+  String? _format(Prayer p, DateTime? at) {
+    if (at == null) return null;
+    // Oruç imsâkta başlar: küsurat hep erkene. Ötekiler en yakın dakikaya.
+    final shifted = p == Prayer.imsak ? at : at.add(const Duration(seconds: 30));
+    final local = tz.TZDateTime.from(shifted, zone);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  List<DateTime?> _instants(DateTime date) {
+    final out = List<DateTime?>.filled(Prayer.values.length, null);
+    DateTime? shift(DateTime? at, double minutes) =>
+        at?.add(Duration(milliseconds: (minutes * 60000).round()));
+    DateTime? between(DateTime? a, DateTime? b, double part) =>
+        a == null || b == null
+            ? null
+            : a.add(Duration(
+                milliseconds: (b.difference(a).inMilliseconds * part).round()));
+
+    final transit = _transit(date);
+    final dawn = _atAltitude(date, -19, -1);
+    final sunset = _atAltitude(date, 0, 1);
+    out[Prayer.imsak.index] = shift(dawn, -temkin);
+    out[Prayer.sabah.index] = shift(_atAltitude(date, -18, -1), 0.5);
+    out[Prayer.gunes.index] = shift(_atAltitude(date, 0, -1), -temkin - 1.1);
+    out[Prayer.israk.index] = shift(_atAltitude(date, 5, -1), temkin - 0.6);
+    out[Prayer.dahveiKubra.index] = shift(between(dawn, sunset, 0.5), 0.6);
+    out[Prayer.kerahet.index] = shift(transit, -temkin);
+    out[Prayer.ogle.index] = shift(transit, temkin);
+    out[Prayer.ikindi.index] = shift(_atShadow(date, 1), temkin);
+    out[Prayer.asriSani.index] = shift(_atShadow(date, 2), temkin);
+    out[Prayer.isfirariSems.index] = shift(_atAltitude(date, 5, 1), -0.5);
+    final evening = out[Prayer.aksam.index] = shift(sunset, temkin + 2.1);
+    out[Prayer.istibakiNucum.index] = shift(_atAltitude(date, -10, 1), temkin - 1);
+    out[Prayer.yatsi.index] = shift(_atAltitude(date, -17, 1), temkin);
+    out[Prayer.isaiSani.index] = shift(_atAltitude(date, -19, 1), temkin);
+    final nextDawn = shift(_atAltitude(date.addDays(1), -19, -1), -temkin);
+    out[Prayer.geceYarisi.index] = shift(between(evening, nextDawn, 1 / 2), -0.3);
+    out[Prayer.teheccud.index] = shift(between(evening, nextDawn, 2 / 3), -0.4);
+    out[Prayer.seher.index] = shift(between(evening, nextDawn, 5 / 6), -0.4);
+    out[Prayer.kibleSaati.index] = _qibla(date);
+    return out;
+  }
+
+  // --- güneş ---
+
+  static double _rad(double degrees) => degrees * math.pi / 180;
+  static double _deg(double radians) => radians * 180 / math.pi;
+
+  /// Güneşin meyli (radyan) ve zaman denklemi (dakika) — NOAA formülleri.
+  static (double, double) _sun(DateTime at) {
+    final julian = at.millisecondsSinceEpoch / 86400000 + 2440587.5;
+    final t = (julian - 2451545) / 36525;
+    final l = _rad((280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360);
+    final m = _rad(357.52911 + 35999.05029 * t - 0.0001537 * t * t);
+    final e = 0.016708634 - 0.000042037 * t;
+    final c = (1.914602 - 0.004817 * t) * math.sin(m) +
+        (0.019993 - 0.000101 * t) * math.sin(2 * m) +
+        0.000289 * math.sin(3 * m);
+    final omega = _rad(125.04 - 1934.136 * t);
+    final lambda = l + _rad(c - 0.00569 - 0.00478 * math.sin(omega));
+    final tilt = _rad(23.4392911 - 0.0130042 * t + 0.00256 * math.cos(omega));
+    final declination = math.asin(math.sin(tilt) * math.sin(lambda));
+    final y = math.pow(math.tan(tilt / 2), 2).toDouble();
+    final equation = 4 *
+        _deg(y * math.sin(2 * l) -
+            2 * e * math.sin(m) +
+            4 * e * y * math.sin(m) * math.cos(2 * l) -
+            0.5 * y * y * math.sin(4 * l) -
+            1.25 * e * e * math.sin(2 * m));
+    return (declination, equation);
+  }
+
+  DateTime _transitNear(DateTime date, DateTime at) {
+    final (_, equation) = _sun(at);
+    // Târih değiştirme çizgisi yakınında (ör. Kiribati) güneş saati ile takvim
+    // günü ayrışır; zevâl şehrin o takvim gününe düşmeli.
+    final guess = DateTime.utc(date.year, date.month, date.day, 12)
+        .subtract(Duration(milliseconds: ((4 * longitude + equation) * 60000).round()));
+    final wanted = tz.TZDateTime(zone, date.year, date.month, date.day, 12);
+    final days = (wanted.difference(guess).inMinutes / 1440).round();
+    return guess.add(Duration(days: days));
+  }
+
+  DateTime _transit(DateTime date) {
+    final first = _transitNear(date, DateTime.utc(date.year, date.month, date.day, 12));
+    return _transitNear(date, first);
+  }
+
+  DateTime? _solve(DateTime date, int side, double Function(double declination) altitude) {
+    var at = _transit(date);
+    for (var i = 0; i < 4; i++) {
+      final (declination, _) = _sun(at);
+      final lat = _rad(latitude);
+      final cosine = (math.sin(altitude(declination)) -
+              math.sin(lat) * math.sin(declination)) /
+          (math.cos(lat) * math.cos(declination));
+      if (cosine.abs() > 1) return null;
+      at = _transitNear(date, at).add(Duration(
+          milliseconds: (side * 4 * _deg(math.acos(cosine)) * 60000).round()));
+    }
+    return at;
+  }
+
+  DateTime? _atAltitude(DateTime date, double degrees, int side) =>
+      _solve(date, side, (_) => _rad(degrees));
+
+  /// Gölge, zevâldeki boyundan [heights] cisim boyu uzadığında.
+  DateTime? _atShadow(DateTime date, int heights) => _solve(
+      date,
+      1,
+      (declination) => math.atan(
+          1 / (heights + math.tan((_rad(latitude) - declination).abs()))));
+
+  /// Güneşin yönü kıbleyle örtüştüğü an; gündüze düşmüyorsa `null`.
+  DateTime? _qibla(DateTime date) {
+    const kaabaLat = 21.4225, kaabaLon = 39.8262;
+    final lat = _rad(latitude);
+    final dLon = _rad(kaabaLon - longitude);
+    // Mekke'nin içinde yön birkaç kilometrede değişir; anlamlı değildir.
+    if ((latitude - kaabaLat).abs() < 0.5 && (longitude - kaabaLon).abs() < 0.5) {
+      return null;
+    }
+    final bearing = _deg(math.atan2(
+        math.sin(dLon),
+        math.cos(lat) * math.tan(_rad(kaabaLat)) -
+            math.sin(lat) * math.cos(dLon)));
+    final noon = _transit(date);
+
+    double difference(double minutes) {
+      final at = noon.add(Duration(milliseconds: (minutes * 60000).round()));
+      final (declination, _) = _sun(at);
+      final hour = _rad(minutes / 4);
+      final azimuth = 180 +
+          _deg(math.atan2(
+              math.sin(hour),
+              math.cos(hour) * math.sin(lat) -
+                  math.tan(declination) * math.cos(lat)));
+      return (azimuth - bearing + 540) % 360 - 180;
+    }
+
+    final rise = _atAltitude(date, 0, -1);
+    final set = _atAltitude(date, 0, 1);
+    if (rise == null || set == null) return null;
+    final from = rise.difference(noon).inMinutes.toDouble();
+    final to = set.difference(noon).inMinutes.toDouble();
+    for (var a = from; a < to; a += 10) {
+      final b = math.min(a + 10, to);
+      final x = difference(a), y = difference(b);
+      // İşaret değişti ve ±180 sıçraması değil.
+      if (x * y > 0 || (x - y).abs() > 180) continue;
+      final at = a + (b - a) * (x == y ? 0 : x / (x - y));
+      return noon.add(Duration(milliseconds: (at * 60000).round()));
+    }
+    return null;
+  }
+}

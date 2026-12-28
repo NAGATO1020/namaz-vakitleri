@@ -44,14 +44,18 @@ class TurktakvimApi {
 
     // Kutup bölgesindeki şehirlerde servis 500 döner; bunu ağ hatasından
     // ayırmak gerekiyor, çünkü tekrar denemenin faydası yok.
-    final body = await _get(uri, onServerError: () => CityNotSupportedException(cityId));
+    final body = await _get(uri, onServerError: (body) =>
+        CityNotSupportedException(cityId, null, TurktakvimParser.placeOf(body)));
 
     final result = TurktakvimParser.parse(
       raw: body,
       cityId: cityId,
       date: effectiveDate,
     );
-    if (result.day.isUnavailable) throw CityNotSupportedException(cityId);
+    if (result.day.isUnavailable) {
+      throw CityNotSupportedException(
+          cityId, null, (result.latitude, result.longitude));
+    }
     return result;
   }
 
@@ -65,14 +69,15 @@ class TurktakvimApi {
   Future<String> _get(
     Uri uri, {
     Duration? timeout,
-    Exception Function()? onServerError,
+    Exception Function(String body)? onServerError,
   }) async {
     try {
       final response = await _client
           .get(uri, headers: const {'User-Agent': userAgent})
           .timeout(timeout ?? this.timeout);
       if (response.statusCode >= 500 && onServerError != null) {
-        throw onServerError();
+        throw onServerError(
+            utf8.decode(response.bodyBytes, allowMalformed: true));
       }
       if (response.statusCode != 200) {
         throw TurktakvimNetworkException(

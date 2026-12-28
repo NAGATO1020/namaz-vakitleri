@@ -1,16 +1,18 @@
+import 'package:timezone/timezone.dart' as tz;
+
 import '../../core/prayer.dart';
 
 /// Bir şehrin bir günlük vakit takımı.
 ///
-/// Saatler daima **şehrin yerel saatiyle** tutulur (API böyle veriyor).
-/// Cihazın saat dilimi farklıysa geri sayım ve alarmlar
-/// [PrayerFetchResult.cityLocalNow] üzerinden hesaplanan offset ile düzeltilir.
+/// Saatler takvimde yazdığı gibi, şehrin yerel saatiyle tutulur; gerçek âna
+/// [instantOf] ile, şehrin saat dilimi kullanılarak çevrilir.
 class PrayerDay {
   PrayerDay({
     required this.cityId,
     required this.date,
     required this.times,
     required this.hijriDate,
+    this.computed = false,
   });
 
   final int cityId;
@@ -25,56 +27,44 @@ class PrayerDay {
   /// "28 SAFER 1448" gibi normalize edilmiş hicrî târih.
   final String hijriDate;
 
+  /// Takvimden alınmadı, uygulama hesapladı (bkz. `PrayerCalculator`).
+  final bool computed;
+
   String? timeOf(Prayer p) => times[p.index];
 
-  /// Vaktin şehir yerel saatiyle tam zamanı.
+  /// Vaktin [zone] dilimindeki gerçek ânı.
   ///
-  /// Kronolojik zincirdeki (bkz. [Prayer.isInChronologicalChain]) vakitler
-  /// sırayla ilerler; bir vakit kendinden öncekinden küçükse gece yarısını
-  /// geçmiş demektir ve ertesi güne taşınır — Gece Yarısı Vakti, Teheccüd ve
-  /// Seher tipik olarak böyledir. Kıble Sâati zincire girmez, günün içindedir.
-  DateTime? dateTimeOf(Prayer p) => _resolved[p.index];
+  /// Öğle her zaman kendi günündedir; ondan önceki vakitler (0..5) aynı güne,
+  /// saati Öğle'den büyükse (23:50'de giren İmsâk) bir önceki geceye; sonraki
+  /// vakitler saati Öğle'den küçükse ertesi güne düşer. Vakitlerin birbirine
+  /// göre sırasına bakılmaz: kışın kuzeyde İşrak, Dahve-i Kübrâ'dan; yazın
+  /// Yatsı, Gece Yarısı'ndan sonra girebiliyor.
+  tz.TZDateTime? instantOf(Prayer p, tz.Location zone) {
+    final slot = _slots[p.index];
+    if (slot == null) return null;
+    final (dayOffset, minutes) = slot;
+    return tz.TZDateTime(zone, date.year, date.month, date.day + dayOffset,
+        minutes ~/ 60, minutes % 60);
+  }
 
-  late final List<DateTime?> _resolved = _resolve();
+  /// Her vaktin (gün kayması, dakika) karşılığı.
+  late final List<(int, int)?> _slots = _resolve();
 
-  List<DateTime?> _resolve() {
-    final out = List<DateTime?>.filled(Prayer.values.length, null);
-    var dayOffset = 0;
-    var previousMinutes = -1;
-
+  List<(int, int)?> _resolve() {
+    final out = List<(int, int)?>.filled(Prayer.values.length, null);
+    final noon = _toMinutes(times[Prayer.ogle.index] ?? '') ?? 12 * 60;
     for (final p in Prayer.values) {
-      final raw = times[p.index];
-      if (raw == null) continue;
-      final minutes = _toMinutes(raw);
+      final minutes = _toMinutes(times[p.index] ?? '');
       if (minutes == null) continue;
-
-      if (!p.isInChronologicalChain) {
-        // Kıble Sâati: her zaman günün kendi içinde.
-        out[p.index] = _at(0, minutes);
-        continue;
-      }
-
-      if (previousMinutes >= 0 && minutes < previousMinutes) dayOffset++;
-      previousMinutes = minutes;
-      out[p.index] = _at(dayOffset, minutes);
+      final dayOffset = !p.isInChronologicalChain
+          ? 0
+          : p.index < Prayer.ogle.index
+              ? (minutes > noon ? -1 : 0)
+              : (minutes < noon ? 1 : 0);
+      out[p.index] = (dayOffset, minutes);
     }
     return out;
   }
-
-  /// Vakti takvim alanlarından kurar: gün + "HH:mm".
-  ///
-  /// `date.add(Duration(...))` **kullanılmıyor**: `Duration` mutlak süredir,
-  /// yaz saati biten gün 25 saat sürdüğü için gece yarısına 828 dakika eklemek
-  /// 13:48'i değil 12:48'i veriyordu — bütün vakitler bir saat erkene kayıyor
-  /// ve "vakit girdi" bildirimi bir saat önce çıkıyordu. Alanlardan kurulan
-  /// `DateTime` duvar saatidir; Dart geçişi kendisi çözer.
-  DateTime _at(int dayOffset, int minutes) => DateTime(
-        date.year,
-        date.month,
-        date.day + dayOffset,
-        minutes ~/ 60,
-        minutes % 60,
-      );
 
   static int? _toMinutes(String hhmm) {
     final parts = hhmm.split(':');
@@ -122,6 +112,7 @@ class PrayerFetchResult {
     required this.latitude,
     required this.longitude,
     required this.cityLocalNow,
+    this.zoneName = '',
   });
 
   final PrayerDay day;
@@ -130,9 +121,11 @@ class PrayerFetchResult {
   final double latitude;
   final double longitude;
 
-  /// Şehrin yanıt ânındaki yerel saati. Cihaz saatiyle farkı, şehrin saat
-  /// dilimi offset'ini verir.
-  final DateTime cityLocalNow;
+  /// Şehrin yanıt ânındaki yerel saati (duvar saati); yanıtta yoksa `null`.
+  final DateTime? cityLocalNow;
+
+  /// Kaynağın verdiği IANA saat dilimi (yalnızca Fazilet).
+  final String zoneName;
 
   String get displayName =>
       region.isEmpty || region == cityName ? cityName : '$cityName - $region';

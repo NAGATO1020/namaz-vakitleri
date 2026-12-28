@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:namaz_vakitleri/core/prayer.dart';
 import 'package:namaz_vakitleri/data/models/prayer_day.dart';
 import 'package:namaz_vakitleri/data/turktakvim_parser.dart';
+import 'package:namaz_vakitleri/domain/city_zone.dart';
 import 'package:namaz_vakitleri/domain/next_prayer.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 PrayerDay _day(String fixture, DateTime date) => TurktakvimParser.parse(
       raw: File('test/fixtures/$fixture').readAsStringSync(),
@@ -15,10 +17,15 @@ PrayerDay _day(String fixture, DateTime date) => TurktakvimParser.parse(
 /// Aynı vakitleri istenen güne kopyalar — komşu günleri üretmek için.
 PrayerDay _shift(PrayerDay source, int days) => PrayerDay(
       cityId: source.cityId,
-      date: source.date.add(Duration(days: days)),
+      date: source.date.addDays(days),
       times: source.times,
       hijriDate: source.hijriDate,
     );
+
+final zurich = CityZone.locate('Europe/Zurich')!;
+
+tz.TZDateTime at(int y, int mo, int d, [int h = 0, int m = 0, int s = 0]) =>
+    tz.TZDateTime(zurich, y, mo, d, h, m, s);
 
 void main() {
   // 11 Ağustos 2026, Schönberg:
@@ -34,7 +41,8 @@ void main() {
   group('NextPrayerCalculator.compute', () {
     test('gün ortasında sıradaki vakti ve içinde bulunulanı bulur', () {
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 14, 30),
+        zone: zurich,
+        now: at(2026, 8, 11, 14, 30),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -42,13 +50,14 @@ void main() {
       )!;
       expect(info.current, Prayer.ogle); // 13:48
       expect(info.next, Prayer.ikindi); // 17:45
-      expect(info.nextAt, DateTime(2026, 8, 11, 17, 45));
+      expect(info.nextAt, at(2026, 8, 11, 17, 45));
       expect(info.remaining, const Duration(hours: 3, minutes: 15));
     });
 
     test('vaktin tam üzerinde o vakit "içinde bulunulan" sayılır', () {
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 17, 45),
+        zone: zurich,
+        now: at(2026, 8, 11, 17, 45),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -61,7 +70,8 @@ void main() {
     test('Yatsı ile ertesi gün İmsâk arasında gece geçişi doğru', () {
       // 23:30 — Yatsı (22:55) girmiş, sıradaki ertesi günün İmsâk'i (03:59).
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 23, 30),
+        zone: zurich,
+        now: at(2026, 8, 11, 23, 30),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -69,7 +79,7 @@ void main() {
       )!;
       expect(info.current, Prayer.yatsi);
       expect(info.next, Prayer.imsak);
-      expect(info.nextAt, DateTime(2026, 8, 12, 3, 59));
+      expect(info.nextAt, at(2026, 8, 12, 3, 59));
       expect(info.remaining, const Duration(hours: 4, minutes: 29));
     });
 
@@ -77,7 +87,8 @@ void main() {
       // 01:30 — bugünün İmsâk'i henüz gelmedi; içinde bulunulan vakit dünün
       // satırından gelen Yatsı.
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 1, 30),
+        zone: zurich,
+        now: at(2026, 8, 11, 1, 30),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -85,13 +96,14 @@ void main() {
       )!;
       expect(info.current, Prayer.yatsi);
       expect(info.next, Prayer.imsak);
-      expect(info.nextAt, DateTime(2026, 8, 11, 3, 59));
+      expect(info.nextAt, at(2026, 8, 11, 3, 59));
     });
 
     test('gece vakitleri seçiliyse Teheccüd/Seher de sıraya girer', () {
       final withNightPrayers = {...visible, Prayer.teheccud, Prayer.seher};
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 12, 1, 0),
+        zone: zurich,
+        now: at(2026, 8, 12, 1, 0),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -99,14 +111,15 @@ void main() {
       )!;
       // 11 Ağustos satırındaki Teheccüd 01:39 → 12 Ağustos 01:39
       expect(info.next, Prayer.teheccud);
-      expect(info.nextAt, DateTime(2026, 8, 12, 1, 39));
+      expect(info.nextAt, at(2026, 8, 12, 1, 39));
     });
 
     test('Kıble Sâati sıradaki vakit olarak seçilmez', () {
       // 10:00'da Kıble Sâati (11:06) en yakın an olsa da zincire girmediği
       // için sıradaki vakit İşrak sonrası Öğle olmalı.
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 10, 0),
+        zone: zurich,
+        now: at(2026, 8, 11, 10, 0),
         today: today,
         yesterday: yesterday,
         tomorrow: tomorrow,
@@ -118,7 +131,8 @@ void main() {
 
     test('komşu günler yoksa da bugünün içinde çalışır', () {
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 5, 0),
+        zone: zurich,
+        now: at(2026, 8, 11, 5, 0),
         today: today,
         candidates: visible,
       )!;
@@ -128,7 +142,8 @@ void main() {
 
     test('yarının verisi yoksa günün son vaktinden sonra null döner', () {
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 23, 30),
+        zone: zurich,
+        now: at(2026, 8, 11, 23, 30),
         today: today,
         candidates: visible,
       );
@@ -138,48 +153,13 @@ void main() {
     test('ilerleme oranı iki vakit arasını doğru ölçer', () {
       // Öğle 13:48 → İkindi 17:45 = 237 dk. 13:48 + 118,5 dk ≈ %50
       final info = NextPrayerCalculator.compute(
-        cityNow: DateTime(2026, 8, 11, 15, 46, 30),
+        zone: zurich,
+        now: at(2026, 8, 11, 15, 46, 30),
         today: today,
         tomorrow: tomorrow,
         candidates: visible,
       )!;
       expect(info.progress, closeTo(0.5, 0.01));
-    });
-  });
-
-  group('saat dilimi farkı', () {
-    test('şehir cihazdan ileriyse offset pozitif ve 15 dk katı', () {
-      // Cihaz Türkiye'de (12:25), şehir İsviçre'de (11:25) → -1 saat.
-      final offset = NextPrayerCalculator.cityOffset(
-        cityLocalNow: DateTime(2026, 8, 11, 11, 25, 0),
-        deviceNow: DateTime(2026, 8, 11, 12, 25, 3), // 3 sn ağ gecikmesi
-      );
-      expect(offset, const Duration(hours: -1));
-    });
-
-    test('yarım saatlik saat dilimleri korunur', () {
-      // Hindistan: +5:30. Cihaz UTC'de olsun.
-      final offset = NextPrayerCalculator.cityOffset(
-        cityLocalNow: DateTime(2026, 8, 11, 17, 55, 12),
-        deviceNow: DateTime(2026, 8, 11, 12, 25, 0),
-      );
-      expect(offset, const Duration(hours: 5, minutes: 30));
-    });
-
-    test('45 dakikalık saat dilimi (Nepal) korunur', () {
-      final offset = NextPrayerCalculator.cityOffset(
-        cityLocalNow: DateTime(2026, 8, 11, 18, 10, 40),
-        deviceNow: DateTime(2026, 8, 11, 12, 25, 0),
-      );
-      expect(offset, const Duration(hours: 5, minutes: 45));
-    });
-
-    test('aynı saat dilimi sıfır offset verir', () {
-      final offset = NextPrayerCalculator.cityOffset(
-        cityLocalNow: DateTime(2026, 8, 11, 12, 25, 8),
-        deviceNow: DateTime(2026, 8, 11, 12, 25, 0),
-      );
-      expect(offset, Duration.zero);
     });
   });
 

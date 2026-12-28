@@ -164,6 +164,10 @@ class AppLocalizationsTr extends AppLocalizations {
   String get errorNoData => 'Bu gün için kayıtlı vakit yok. Bağlanıp indirin.';
 
   @override
+  String get errorNotPublished =>
+      'Takvim bu günün vakitlerini henüz yayınlamadı. Biraz sonra yeniden deneyin ya da ayarlardan öbür takvimi seçin.';
+
+  @override
   String get errorCityNotSupported =>
       'Bu şehir için vakitler hesaplanamıyor. Güneşin ufkun altına inmediği enlemlerde vakitler tanımsızdır; lütfen yakın bir şehir seçin.';
 
@@ -204,20 +208,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get retentionNote =>
-      'Bir aydan eski vakitler yer kaplamasın diye silinir.';
-
-  @override
   String get holyDayToday => 'BUGÜN MÜBÂREK GÜN';
 
   @override
   String get holyDaysUpcoming => 'Yaklaşan mübârek günler';
-
-  @override
-  String get holyDaysTitle => 'Mübârek günler';
-
-  @override
-  String get holyDaysEmpty => 'Mübârek günler için internete bağlanın';
 
   @override
   String daysAway(int days) {
@@ -260,9 +254,6 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get updateUpToDate => 'En son sürümü kullanıyorsunuz';
-
-  @override
-  String get autoNextMonth => 'Ay bitmeden gelecek ay otomatik iner';
 
   @override
   String get sourceTitle => 'Kaynak';
@@ -312,30 +303,50 @@ class AppLocalizationsTr extends AppLocalizations {
   String get later => 'Sonra';
 
   @override
-  String get notificationChannelPrayerName => 'Vakit bildirimleri';
+  String get updateInstalling => 'Kuruluyor…';
 
   @override
-  String get notificationChannelPrayerDescription =>
-      'Namaz vakti girdiğinde bildirim';
+  String get updateCheckFailed => 'Güncelleme denetlenemedi';
 
   @override
-  String get notificationChannelOngoingName => 'Kalıcı vakit bildirimi';
+  String get reliabilityTitle => 'Bildirimlerin kapanmaması için';
 
   @override
-  String get notificationChannelOngoingDescription =>
-      'Bildirim çubuğundaki vakitler ve geri sayım';
+  String get autostartTitle => 'Otomatik başlatma';
 
   @override
-  String notificationPrayerEntered(String prayer) {
-    return '$prayer vakti girdi';
-  }
+  String get autostartSubtitle =>
+      'Bazı telefonlar uygulamayı kapatıp bildirimi siler. Açılan ekranda Namaz Vakitleri için izin verin.';
 
   @override
-  String get widgetNextPrayerName => 'Sıradaki vakit';
+  String get diagnosticsTitle => 'Tanılama';
 
   @override
-  String get widgetDailyTimesName => 'Günün vakitleri';
+  String get diagnosticsSubtitle =>
+      'İzinler ve uygulamanın son kapanma nedenleri';
 
   @override
-  String get widgetCompactName => 'Kompakt vakit';
+  String get diagnosticsCopy => 'Kopyala';
+
+  @override
+  String get diagnosticsCopied => 'Tanılama kopyalandı';
+
+  @override
+  String get computedToday =>
+      'Türkiye Takvimi bugünün vaktini vermedi; vakitler hesaplandı.';
+
+  @override
+  String get computedMonth =>
+      '* Türkiye Takvimi bu günleri henüz vermedi; vakitler hesaplandı.';
+
+  @override
+  String get computedOwn =>
+      'Vakitler telefonda hesaplanıyor: imsâk 19°, yatsı 17°, temkinli (1983 öncesi usûl).';
+
+  @override
+  String get computedRules =>
+      'Temkin, şehrin Türkiye Takvimi vakitlerinden ölçülür. Yazın güneşin yeterince alçalmadığı kuzey şehirlerinde bazı vakitler hesaplanamaz.';
+
+  @override
+  String get sourceOwn => '18 vakit · 1983 öncesi usûl, internetsiz hesaplanır';
 }

@@ -1,214 +1,125 @@
 package com.tunahan.namaz_vakitleri
 
-import java.util.Calendar
-import java.util.Locale
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
- * Vakitleri gerçek zamana oturtur ve sıradaki vakti bulur.
+ * Takvimdeki "HH:mm" değerlerini **gerçek ânlara** çevirir ve sıradaki vakti bulur.
  *
- * Dart tarafındaki `PrayerDay.dateTimeOf` ve `NextPrayerCalculator` ile aynı
- * kuralları uygular:
+ * Bütün hesap şehrin IANA saat dilimiyle (ör. `Europe/Zurich`) yapılır; cihazın
+ * saat dilimi ve kayıtlı bir "saat farkı" hiçbir yerde kullanılmaz. Eski
+ * sürümler şehir ile cihaz arasındaki farkı dakika olarak saklıyordu; saatler
+ * değişince fark bayatlıyor, ekrandaki vakit doğru kalırken alarm bir saat
+ * erken ya da geç çalıyordu. Yaz saati kuralı ülkeye göre değiştiği için onu
+ * bilen tek şey saat diliminin kendisidir.
  *
- *  - 0..16 arası vakitler kronolojik bir zincirdir; bir vakit kendinden
- *    öncekinden küçükse gece yarısını geçmiştir ve ertesi güne taşınır
- *    (Gece Yarısı, Teheccüd, Seher tipik olarak böyledir).
+ * Gün kuralları (Dart'taki `PrayerDay` ile aynı):
+ *  - Öğle kendi günündedir. Ondan önceki vakitler saati Öğle'den büyükse bir
+ *    önceki geceye, sonrakiler Öğle'den küçükse ertesi güne düşer. Vakitlerin
+ *    birbirine göre sırası kuzeyde değişebildiği için kullanılmaz.
  *  - Kıble Sâati (17) zincire girmez, sıradaki vakit olarak seçilmez.
- *  - Saatler şehrin yerel saatiyledir; cihaz saatiyle farkı `offsetMinutes`
- *    kapatır.
- *
- * Elde birden çok gün varsa hepsi zaman çizgisine dizilir; böylece uygulama
- * günlerce açılmasa da bildirim doğru vakti gösterir.
  */
 class PrayerSchedule(private val snapshot: PrayerStore.Snapshot) {
 
-    data class Entry(val index: Int, val atMillis: Long)
+    /** Bir vaktin gerçek ânı ve takvimde yazan saati. */
+    data class Entry(val index: Int, val atMillis: Long, val time: String)
 
     /** Sıradaki vakit ve varsa o an içinde bulunulan vakit. */
     data class Upcoming(val next: Entry, val current: Entry?)
 
-    /** Cihaz saatinin şehrin saatine karşılık gelen ânı. */
-    fun cityNow(deviceNow: Long = System.currentTimeMillis()): Long =
-        deviceNow + snapshot.offsetMinutes * 60_000L
+    /** Elde bulunan bütün günlerin istenen vakitleri, zaman sırasıyla. */
+    fun entries(indices: Set<Int> = snapshot.visible): List<Entry> =
+        snapshot.days.flatMap { entriesOf(it, indices) }.sortedBy { it.atMillis }
 
     /**
-     * Elde bulunan bütün günlerin vakitleri, zaman sırasına dizilmiş.
-     *
-     * Gün başlangıçları `Calendar` ile hesaplanır; yaz saati geçişlerinde
-     * 24 saat eklemek yanlış sonuç verirdi.
+     * [now] çevresindeki günler. Elde bir yıllık gün bulunabilir; hepsini her
+     * dakika âna çevirmek gereksizdir. Arada boş günler olsa da ileriye doğru
+     * eldeki ilk günler alınır.
      */
-    fun entries(onlyVisible: Boolean = true, indices: Set<Int>? = null): List<Entry> {
-        val wanted = indices
-            ?: if (onlyVisible) snapshot.visible else (0 until PrayerStore.PRAYER_COUNT).toSet()
-
-        val out = ArrayList<Entry>(snapshot.days.size * PrayerStore.PRAYER_COUNT)
-        for (day in snapshot.days) {
-            val anchor = midnightOf(day.date) ?: continue
-            appendDay(out, day.times, anchor, wanted)
-        }
-        out.sortBy { it.atMillis }
-        return out
+    private fun entriesNear(from: Long, indices: Set<Int>): List<Entry> {
+        val first = snapshot.dateAt(from).minusDays(2).toString()
+        return snapshot.days.asSequence().filter { it.date >= first }.take(NEAR_DAYS)
+            .flatMap { entriesOf(it, indices) }.sortedBy { it.atMillis }.toList()
     }
 
-    /**
-     * Sıradaki vakit ve o an içinde bulunulan vakit.
-     *
-     * Kıble Sâati listede görünse de sıraya girmez: bir namaz vakti değil,
-     * günün içinde duran bir andır.
-     *
-     * Veri yoksa ya da elde gelecek vakit kalmadıysa `null`.
-     */
-    fun next(deviceNow: Long = System.currentTimeMillis()): Upcoming? {
-        val now = cityNow(deviceNow)
+    /** Veri yoksa ya da elde gelecek vakit kalmadıysa `null`. */
+    fun next(now: Long = System.currentTimeMillis()): Upcoming? {
+        // Kullanıcı bütün vakitleri gizlediyse geri sayım beş vakit için sürsün.
+        val wanted = (snapshot.visible - PrayerStore.QIBLA_INDEX).ifEmpty { PrayerStore.FARD }
         var current: Entry? = null
-        for (entry in entries()) {
-            if (entry.index == PrayerStore.QIBLA_INDEX) continue
+        for (entry in entriesNear(now, wanted)) {
             if (entry.atMillis > now) return Upcoming(entry, current)
             current = entry
         }
         return null
     }
 
-    /** Sıradaki vakte kalan süre (milisaniye). */
-    fun remainingMillis(next: Entry, deviceNow: Long = System.currentTimeMillis()): Long =
-        (next.atMillis - cityNow(deviceNow)).coerceAtLeast(0L)
-
-    /** Bildirim gönderilecek, henüz gelmemiş vakitler. */
-    fun upcomingAlarms(deviceNow: Long = System.currentTimeMillis()): List<Entry> {
-        if (!snapshot.notificationsEnabled || snapshot.notify.isEmpty()) return emptyList()
-        val now = cityNow(deviceNow)
-        // Kıble Sâati için bildirim kurulmaz — namaz vakti değil.
+    /** Bildirim istenen vakitler. Kıble Sâati namaz vakti değildir. */
+    private fun alerts(from: Long): List<Entry> {
+        if (!snapshot.notificationsEnabled) return emptyList()
         val wanted = snapshot.notify - PrayerStore.QIBLA_INDEX
-        if (wanted.isEmpty()) return emptyList()
-        return entries(indices = wanted).filter { it.atMillis > now }
+        return if (wanted.isEmpty()) emptyList() else entriesNear(from, wanted)
     }
 
-    /**
-     * Alarm gerçekten bu vakit için mi çalıyor.
-     *
-     * Kurulmuş alarmlar mutlak zamana bağlıdır; saat geri alınınca (yaz saati
-     * bitişi) ya da kullanıcı saati elle değiştirince bir saat erken
-     * tetikleniyorlardı ve "vakit girdi" bildirimi vakit girmeden çıkıyordu.
-     * Bildirimi basmadan önce vakti yeniden hesaplayıp denk gelip gelmediğine
-     * bakıyoruz.
-     *
-     * Doze alarmı geciktirebildiği için geriye doğru tolerans geniş, ileriye
-     * doğru dardır: erken çalan alarm her zaman hatâdır.
-     */
-    fun isDue(index: Int, deviceNow: Long = System.currentTimeMillis()): Boolean {
-        val now = cityNow(deviceNow)
-        return entries(indices = setOf(index)).any {
-            it.atMillis in (now - LATE_TOLERANCE_MS)..(now + EARLY_TOLERANCE_MS)
-        }
+    /** [since] ile [now] arasında girmiş, bildirimi verilecek vakitler. */
+    fun alertsBetween(since: Long, now: Long): List<Entry> =
+        alerts(since).filter { it.atMillis in (since + 1)..now }
+
+    /** Bir şeyin değişeceği ilk an: sıradaki vakit ya da sıradaki bildirim. */
+    fun nextEventAt(now: Long = System.currentTimeMillis()): Long? =
+        listOfNotNull(
+            next(now)?.next?.atMillis,
+            alerts(now).firstOrNull { it.atMillis > now }?.atMillis
+        ).minOrNull()
+
+    /** Şehrin takvimine göre bugünün satırı. */
+    fun today(now: Long = System.currentTimeMillis()): PrayerStore.Day? {
+        val key = snapshot.dateAt(now).toString()
+        return snapshot.days.firstOrNull { it.date == key }
+            ?: snapshot.days.lastOrNull { it.date <= key }
     }
 
-    /**
-     * Şehir saatiyle verilen ânın, alarm kurulacak **cihaz** saatindeki karşılığı.
-     * Vakitler şehrin saatiyle tutulduğu için alarmlar bu dönüşümle kurulur.
-     */
-    fun toDeviceMillis(cityMillis: Long): Long =
-        cityMillis - snapshot.offsetMinutes * 60_000L
+    /** Bugünün görünen vakitleri — genişletilmiş bildirim ve 4×2 widget için. */
+    fun todayEntries(now: Long = System.currentTimeMillis()): List<Entry> =
+        today(now)?.let { entriesOf(it, snapshot.visible) }.orEmpty().sortedBy { it.atMillis }
 
-    /** Bugünün (şehir saatiyle) vakitleri — bildirimdeki liste için. */
-    fun today(deviceNow: Long = System.currentTimeMillis()): PrayerStore.Day? {
-        val key = dateKeyOf(cityNow(deviceNow))
-        return snapshot.dayOn(key) ?: snapshot.days.lastOrNull { it.date <= key }
-    }
-
-    private fun appendDay(
-        out: MutableList<Entry>,
-        times: List<String?>,
-        anchorMidnight: Long,
-        wanted: Set<Int>
-    ) {
-        var dayOffset = 0
-        var previousMinutes = -1
-
+    private fun entriesOf(day: PrayerStore.Day, wanted: Set<Int>): List<Entry> {
+        val date = runCatching { LocalDate.parse(day.date) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<Entry>(wanted.size)
+        val noon = day.times.getOrNull(NOON_INDEX)?.let(::minutesOf) ?: (12 * 60)
         for (index in 0 until PrayerStore.PRAYER_COUNT) {
-            val minutes = times.getOrNull(index)?.let(::minutesOf) ?: continue
-
-            if (index == PrayerStore.QIBLA_INDEX) {
-                // Zincire girmez; günün kendi içinde kalır ve sıraya sokulmaz.
-                if (index in wanted) {
-                    out.add(Entry(index, atMillis(anchorMidnight, 0, minutes)))
-                }
-                continue
+            val time = day.times.getOrNull(index) ?: continue
+            val minutes = minutesOf(time) ?: continue
+            if (index !in wanted) continue
+            val dayOffset = when {
+                index == PrayerStore.QIBLA_INDEX -> 0L
+                index < NOON_INDEX -> if (minutes > noon) -1L else 0L
+                else -> if (minutes < noon) 1L else 0L
             }
-
-            if (previousMinutes >= 0 && minutes < previousMinutes) dayOffset++
-            previousMinutes = minutes
-
-            if (index in wanted) {
-                out.add(Entry(index, atMillis(anchorMidnight, dayOffset, minutes)))
-            }
+            val at = date.plusDays(dayOffset)
+                .atTime(LocalTime.of(minutes / 60, minutes % 60))
+                .atZone(snapshot.zone)
+                .toInstant().toEpochMilli()
+            out.add(Entry(index, at, time))
         }
+        return out
     }
-
-    /**
-     * Vakti takvim alanlarından kurar: gün + "HH:mm".
-     *
-     * `add(Calendar.MINUTE, ...)` **kullanılmıyor**: o çağrı mutlak süre
-     * ekliyor, yaz saatinin bittiği gün ise 25 saat sürüyor. Gece yarısına
-     * 828 dakika eklemek 13:48'i değil 12:48'i veriyordu — bütün vakitler bir
-     * saat erkene kayıyor, alarmlar bir saat önce çalıp "vakit girdi" diyordu.
-     * `HOUR_OF_DAY`/`MINUTE` alanlarını yazmak duvar saati demektir; geçişi
-     * `Calendar` kendisi çözer. (Gün ekleme zâten duvar saatini koruyor.)
-     */
-    private fun atMillis(anchorMidnight: Long, dayOffset: Int, minutes: Int): Long =
-        Calendar.getInstance().apply {
-            timeInMillis = anchorMidnight
-            if (dayOffset != 0) add(Calendar.DAY_OF_MONTH, dayOffset)
-            set(Calendar.HOUR_OF_DAY, minutes / 60)
-            set(Calendar.MINUTE, minutes % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
 
     companion object {
-
-        /** Alarm bu kadar erken çalarsa vakit henüz girmemiştir. */
-        private const val EARLY_TOLERANCE_MS = 60_000L
-
-        /** Doze'da geciken alarm bu kadar sonra hâlâ kabul edilir. */
-        private const val LATE_TOLERANCE_MS = 60 * 60_000L
+        private const val NOON_INDEX = 6
+        private const val NEAR_DAYS = 8
 
         /** "13:48" → 828 */
         fun minutesOf(hhmm: String): Int? {
             if (hhmm.length != 5 || hhmm[2] != ':') return null
             val h = hhmm.substring(0, 2).toIntOrNull() ?: return null
             val m = hhmm.substring(3).toIntOrNull() ?: return null
-            if (h > 23 || m > 59) return null
-            return h * 60 + m
-        }
-
-        /** "2026-08-11" → o günün 00:00'ı (cihazın saat diliminde). */
-        fun midnightOf(date: String): Long? {
-            val parts = date.split("-")
-            if (parts.size != 3) return null
-            val year = parts[0].toIntOrNull() ?: return null
-            val month = parts[1].toIntOrNull() ?: return null
-            val day = parts[2].toIntOrNull() ?: return null
-            return Calendar.getInstance().apply {
-                clear()
-                set(year, month - 1, day, 0, 0, 0)
-            }.timeInMillis
-        }
-
-        /** Milisaniyeyi "yyyy-MM-dd" olarak yazar. */
-        fun dateKeyOf(millis: Long): String {
-            val c = Calendar.getInstance().apply { timeInMillis = millis }
-            return String.format(
-                Locale.ROOT, "%04d-%02d-%02d",
-                c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)
-            )
-        }
-
-        /** Milisaniyeyi "HH:mm" olarak yazar. */
-        fun formatClock(millis: Long): String {
-            val c = Calendar.getInstance().apply { timeInMillis = millis }
-            return String.format(
-                Locale.ROOT, "%02d:%02d",
-                c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)
-            )
+            return if (h in 0..23 && m in 0..59) h * 60 + m else null
         }
     }
 }
+
+/** Verilen ânın şehirdeki takvim günü. */
+fun PrayerStore.Snapshot.dateAt(millis: Long): LocalDate =
+    Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()

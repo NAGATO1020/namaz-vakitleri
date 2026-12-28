@@ -20,7 +20,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // flutter_local_notifications java.time API'lerini kullanıyor;
+        // Vakit hesabı java.time ile yapılıyor;
         // eski Android sürümlerinde çalışması için desugaring şart.
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
@@ -35,6 +35,13 @@ android {
         versionName = flutter.versionName
         // Vakit adları Türkçe; kaynaklar TR ve EN olarak tutuluyor.
         resourceConfigurations += listOf("tr", "en")
+
+        // Güncelleme duyurusunun adresi: android/gradle.properties. Boşsa
+        // güncelleme denetimi kapalıdır.
+        resValue(
+            "string", "update_manifest_url",
+            (project.findProperty("updateManifestUrl") as String?).orEmpty()
+        )
     }
 
     signingConfigs {
@@ -46,6 +53,15 @@ android {
                 keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
+    }
+
+    buildFeatures {
+        resValues = true
+    }
+
+    packaging {
+        // Kütüphaneler APK içinde sıkıştırılır: havadan inen dosya yarıya iner.
+        jniLibs.useLegacyPackaging = true
     }
 
     buildTypes {

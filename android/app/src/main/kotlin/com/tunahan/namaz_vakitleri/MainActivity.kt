@@ -12,11 +12,11 @@ import androidx.annotation.NonNull
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
+import java.time.ZoneId
+import kotlin.concurrent.thread
 
 /**
  * Flutter ile native taraf arasındaki köprü.
@@ -30,26 +30,35 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.tunahan.namaz_vakitleri/platform"
         private const val REQUEST_NOTIFICATIONS = 5001
+
+        /** Uygulama ekranda mı; ekrandayken sessiz güncelleme yapılmaz. */
+        @Volatile
+        var isVisible = false
+            private set
     }
 
+    private var channel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-            .setMethodCallHandler { call, result ->
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        SelfUpdater.onFailed = { message ->
+            runOnUiThread { channel?.invokeMethod("updateFailed", message) }
+        }
+        channel?.setMethodCallHandler { call, result ->
                 when (call.method) {
                     // Vakitler/ayarlar değişti: alarmları ve bildirimi yeniden kur.
                     "syncSchedule" -> {
-                        AlarmScheduler.rescheduleAll(this)
-                        PrayerWidgetUpdater.updateAll(this)
+                        PrayerEngine.tick(this, "uygulama")
+                        DailyRefresh.runIfNeeded(this)
                         result.success(true)
                     }
-
-                    "cancelAll" -> {
-                        AlarmScheduler.cancelAll(this)
-                        OngoingNotification.cancel(this)
+                    "deviceTimeZone" -> result.success(ZoneId.systemDefault().id)
+                    "diagnostics" -> result.success(Diagnostics.report(this))
+                    "openAutostartSettings" -> {
+                        if (!Diagnostics.openAutostart(this)) openAppSettings()
                         result.success(true)
                     }
 
@@ -83,21 +92,67 @@ class MainActivity : FlutterActivity() {
 
                     // --- havadan güncelleme ---
 
-                    "canInstallPackages" -> result.success(canInstallPackages())
+                    "canInstallPackages" -> result.success(SelfUpdater.canInstall(this))
 
                     "openInstallPermissionSettings" -> {
                         openInstallPermissionSettings()
                         result.success(true)
                     }
 
-                    "installApk" -> {
-                        val path = call.argument<String>("path")
-                        result.success(path != null && installApk(path))
+                    "checkUpdate" -> inBackground(result) {
+                        SelfUpdater.check(applicationContext)?.let {
+                            mapOf(
+                                "versionName" to it.versionName, "apkUrl" to it.url,
+                                "sha256" to it.sha256, "notes" to it.notes
+                            )
+                        }
+                    }
+                    "installUpdate" -> {
+                        val release = SelfUpdater.Release(
+                            versionName = call.argument<String>("versionName").orEmpty(),
+                            url = call.argument<String>("apkUrl").orEmpty(),
+                            sha256 = call.argument<String>("sha256").orEmpty(),
+                            notes = ""
+                        )
+                        inBackground(result) {
+                            SelfUpdater.downloadAndInstall(applicationContext, release) { fraction ->
+                                runOnUiThread { channel?.invokeMethod("updateProgress", fraction) }
+                            }
+                            true
+                        }
                     }
 
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        SelfUpdater.onFailed = null
+        super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isVisible = true
+    }
+
+    override fun onStop() {
+        isVisible = false
+        super.onStop()
+    }
+
+    /** Ağ işini arka planda yürütür, sonucu ya da hatayı Flutter'a döndürür. */
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        thread {
+            val outcome = runCatching(work)
+            runOnUiThread {
+                outcome.fold(
+                    { result.success(it) },
+                    { result.error("failed", it.message ?: it.javaClass.simpleName, null) }
+                )
+            }
+        }
     }
 
     private fun requestNotifications(result: MethodChannel.Result) {
@@ -113,6 +168,8 @@ class MainActivity : FlutterActivity() {
             result.success(true)
             return
         }
+        // Önceki istek hâlâ açıksa cevapsız kalmasın.
+        pendingPermissionResult?.success(false)
         pendingPermissionResult = result
         ActivityCompat.requestPermissions(
             this,
@@ -132,7 +189,7 @@ class MainActivity : FlutterActivity() {
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         pendingPermissionResult?.success(granted)
         pendingPermissionResult = null
-        if (granted) AlarmScheduler.rescheduleAll(this)
+        if (granted) PrayerEngine.tick(this, "bildirim izni verildi")
     }
 
     private fun openExactAlarmSettings() {
@@ -178,19 +235,6 @@ class MainActivity : FlutterActivity() {
 
     // --- havadan güncelleme ---
 
-    /**
-     * Android, bir uygulamanın başka bir uygulamayı **sessizce** kurmasına
-     * izin vermez (cihaz sâhibi / kurumsal yönetim hâriç). Yapabildiğimiz en
-     * fazlası indirilen APK'yı sistemin kurulum ekranına vermek; onayı
-     * kullanıcı verir.
-     */
-    private fun canInstallPackages(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            packageManager.canRequestPackageInstalls()
-        } else {
-            true
-        }
-
     private fun openInstallPermissionSettings() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         runCatching {
@@ -199,25 +243,6 @@ class MainActivity : FlutterActivity() {
                     .setData(Uri.parse("package:$packageName"))
             )
         }.onFailure { openAppSettings() }
-    }
-
-    private fun installApk(path: String): Boolean {
-        val file = File(path)
-        if (!file.exists()) return false
-
-        return runCatching {
-            val uri = FileProvider.getUriForFile(
-                this, "$packageName.fileprovider", file
-            )
-            startActivity(
-                Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-            true
-        }.getOrElse { false }
     }
 
     private fun openAppSettings() {

@@ -48,8 +48,9 @@ seçilir — iki kaynağın şehir kimlikleri ve hesap usûlleri farklıdır.
 
 Vakitler telefonda, güneşin konumundan hesaplanır: imsâk 19°, yatsı 17°,
 temkinli (1983 öncesi usûl). Hiçbir takvimin yayınına bağlı değildir. Temkin
-vakit başınadır ve Fazilet Takvimi'nin vakitlerinden ölçüldü (Fribourg 13 gün,
-İstanbul 3 gün; 137 vakitten 136'sı aynı, biri 1 dakika geç). Türkiye'de
+vakit başınadır ve Fazilet Takvimi'nin vakitlerinden ölçüldü (Fribourg'da bütün
+mevsimlerden 23 gün, İstanbul 3 gün; 227 vakitten 220'si aynı, 7'si 1 dakika
+farklı). İmsâk ve yatsı açısına Fazilet'teki gibi 0,45° pay eklenir. Türkiye'de
 İstanbul'un, öbür ülkelerde Fribourg'un değerleri kullanılır.
 
 Türkiye Takvimi'nin vermediği günler de aynı açılarla, ama şehrin Türkiye

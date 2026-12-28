@@ -151,21 +151,27 @@ class PrayerCalculator {
     out[Prayer.isaiSani.index] = shift(_atAltitude(date, -19, 1), temkin);
     final m = margins;
     if (m != null) {
-      final imsak = out[Prayer.imsak.index] = shift(dawn, m.imsak);
+      const extra = OttomanMargins.twilight;
+      final imsak = out[Prayer.imsak.index] =
+          shift(_atAltitude(date, -19 - extra, -1), m.imsak);
       out[Prayer.sabah.index] = shift(imsak, 20);
       out[Prayer.gunes.index] = shift(_atAltitude(date, -1.4, -1), m.gunes);
       out[Prayer.israk.index] = shift(_atAltitude(date, 5, -1), m.israk);
       out[Prayer.ikindi.index] = shift(_atShadow(date, 1), m.ikindi);
       out[Prayer.asriSani.index] = shift(_atShadow(date, 2), m.ikindi);
-      out[Prayer.aksam.index] = shift(_atAltitude(date, -1, 1), m.aksam);
-      out[Prayer.yatsi.index] = shift(_atAltitude(date, -17, 1), m.yatsi);
-      out[Prayer.isaiSani.index] = shift(_atAltitude(date, -19, 1), m.yatsi);
+      out[Prayer.aksam.index] = shift(_atAltitude(date, -1.3, 1), m.aksam);
+      out[Prayer.yatsi.index] =
+          shift(_atAltitude(date, -17 - extra, 1), m.yatsi);
+      out[Prayer.isaiSani.index] =
+          shift(_atAltitude(date, -19 - extra, 1), m.yatsi);
       out[Prayer.istibakiNucum.index] =
-          shift(_atAltitude(date, -10, 1), m.yatsi - 1);
+          shift(_atAltitude(date, -10 - extra, 1), m.yatsi - 1);
     }
     final evening = out[Prayer.aksam.index];
     final nextDawn = shift(
-        _atAltitude(date.addDays(1), -19, -1), m?.imsak ?? -temkin);
+        _atAltitude(date.addDays(1),
+            m == null ? -19 : -19 - OttomanMargins.twilight, -1),
+        m?.imsak ?? -temkin);
     out[Prayer.geceYarisi.index] = shift(between(evening, nextDawn, 1 / 2), -0.3);
     out[Prayer.teheccud.index] = shift(between(evening, nextDawn, 2 / 3), -0.4);
     out[Prayer.seher.index] = shift(between(evening, nextDawn, 5 / 6), -0.4);
@@ -308,13 +314,14 @@ class PrayerCalculator {
 
 /// Osmanlı Takvimi'nin vakit başına temkini (dakika).
 ///
-/// Fazilet Takvimi'nin yayınladığı vakitlerden ölçüldü: Fribourg 13 gün
-/// (Aralık 2026 – Mart 2027), İstanbul 3 gün (Ağustos 2026). Fazilet Türkiye
+/// Fazilet Takvimi'nin yayınladığı vakitlerden ölçüldü: Fribourg 23 gün
+/// (Haziran 2026 – Mart 2027), İstanbul 3 gün (Ağustos 2026). Fazilet Türkiye
 /// dışında daha küçük temkin kullanıyor; ölçülen tek yurt dışı şehri
 /// Fribourg olduğundan öbür ülkelerde de onun değerleri geçerli sayılır.
 ///
-/// Güneş −1,4°, akşam −1° yüksekliğe göredir: ölçülen günlerin hepsine sabit
-/// temkinle uyan açılar bunlar.
+/// Güneş −1,4°, akşam −1,3° yüksekliğe göredir; imsâk ve yatsının açısına
+/// [twilight] eklenir. Kışın açı ile temkin birbirinin yerine geçebilir, ikisini
+/// kısa haziran geceleri ayırır: yılın bütününe sabit temkinle uyanlar bunlar.
 class OttomanMargins {
   const OttomanMargins({
     required this.imsak,
@@ -328,13 +335,17 @@ class OttomanMargins {
 
   final double imsak, gunes, israk, ogle, ikindi, aksam, yatsi;
 
+  /// 19° ve 17°'nin üstüne eklenen pay (derece). İkisi ayrı ayrı arandığında da
+  /// aynı değer çıkıyor.
+  static const twilight = 0.45;
+
   static const turkiye = OttomanMargins(
-      imsak: -11, gunes: -5.4, israk: 8.8, ogle: 10.2,
-      ikindi: 10.2, aksam: 7.8, yatsi: 10.9);
+      imsak: -7.8, gunes: -5.4, israk: 8.8, ogle: 10.2,
+      ikindi: 10.2, aksam: 6.15, yatsi: 7.9);
 
   static const abroad = OttomanMargins(
-      imsak: -5.5, gunes: 0.1, israk: 10.1, ogle: 6.95,
-      ikindi: 5.2, aksam: 6.6, yatsi: 5.45);
+      imsak: -2.88, gunes: 0.1, israk: 10.1, ogle: 6.95,
+      ikindi: 5.2, aksam: 4.6, yatsi: 2.8);
 
   static OttomanMargins of(tz.Location zone) =>
       const {'Europe/Istanbul', 'Turkey', 'Asia/Istanbul'}.contains(zone.name)

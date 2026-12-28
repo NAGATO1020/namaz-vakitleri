@@ -130,9 +130,17 @@ void main() {
       '2026-08-11 04:05 04:25 06:01 - 13:19 17:11 - 20:17 21:58',
       '2026-08-12 04:07 04:27 06:02 06:52 13:19 17:10 - 20:16 21:56',
     ]);
-    // Bilinen tek fark; bir dakika geç, yani ihtiyatlı tarafta.
-    expect(different, ['Europe/Zurich 2027-03-15 ikindi 16:01 -> 16:02']);
-    expect(compared, 137);
+    // Bilinen farklar: hepsi bir dakika, imsâk hiçbirinde geç değil.
+    expect(different, [
+      'Europe/Zurich 2026-06-15 gunes 05:32 -> 05:33',
+      'Europe/Zurich 2026-06-30 gunes 05:36 -> 05:37',
+      'Europe/Zurich 2026-07-31 israk 06:57 -> 06:58',
+      'Europe/Zurich 2026-07-31 yatsi 23:17 -> 23:16',
+      'Europe/Zurich 2027-01-31 imsak 06:02 -> 06:01',
+      'Europe/Zurich 2027-01-31 sabah 06:22 -> 06:21',
+      'Europe/Zurich 2027-03-15 ikindi 16:01 -> 16:02',
+    ]);
+    expect(compared, 227);
   });
 
   test('NASA tablosunun her satırı bağımsız formülle uyuşur', () {
